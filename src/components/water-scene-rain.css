@@ -1,0 +1,35 @@
+.water-scene-rain-drop {
+  stroke: #c4ebfa;
+  stroke-linecap: round;
+  opacity: var(--rain-opacity);
+  animation: water-scene-rain-fall var(--rain-duration) var(--rain-delay) linear infinite paused;
+}
+
+.water-scene-rain-ring {
+  fill: none;
+  stroke: #d3f5ff;
+  stroke-width: 1.15px;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: water-scene-rain-impact var(--rain-duration) var(--rain-delay) ease-out infinite paused;
+}
+
+.water-profile[data-motion="true"] :is(.water-scene-rain-drop, .water-scene-rain-ring) {
+  animation-play-state: running;
+}
+
+@keyframes water-scene-rain-fall {
+  from { transform: translate(var(--rain-from)); }
+  to { transform: translate(var(--rain-to)); }
+}
+
+@keyframes water-scene-rain-impact {
+  0% { transform: scale(0.2); opacity: 0; }
+  12% { opacity: 0.72; }
+  70%, 100% { transform: scale(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-scene-rain-drop, .water-scene-rain-ring { animation: none; }
+  .water-scene-rain-ring { visibility: hidden; }
+}

@@ -1,0 +1,37 @@
+import { lazy, StrictMode, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
+import "@fontsource-variable/noto-sans-thai";
+import "@/index.css";
+import { Layout } from "@/components/Layout";
+import { Loading, PageHeading } from "@/components/Monitoring";
+import { HistoryPage, OverviewPage, WaterPage } from "@/pages/WaterPages";
+import { RainfallPage, WindPage } from "@/pages/WeatherPages";
+
+const MapPage = lazy(() => import("@/pages/MapPage"));
+const SimulationPage = lazy(() => import("@/pages/SimulationPage"));
+const client = new QueryClient();
+
+createRoot(document.getElementById("root")).render(
+  <StrictMode>
+    <QueryClientProvider client={client}>
+      <BrowserRouter>
+        <Layout>
+          <Suspense fallback={<Loading title="กำลังเปิดหน้า" />}>
+            <Routes>
+              <Route index element={<OverviewPage />} />
+              <Route path="water" element={<WaterPage />} />
+              <Route path="map" element={<MapPage />} />
+              <Route path="history" element={<HistoryPage />} />
+              <Route path="rainfall" element={<RainfallPage />} />
+              <Route path="wind" element={<WindPage />} />
+              <Route path="simulation" element={<SimulationPage />} />
+              <Route path="*" element={<PageHeading title="ไม่พบหน้านี้"><Link className="text-link" to="/">กลับหน้าภาพรวม</Link></PageHeading>} />
+            </Routes>
+          </Suspense>
+        </Layout>
+      </BrowserRouter>
+    </QueryClientProvider>
+  </StrictMode>,
+);
