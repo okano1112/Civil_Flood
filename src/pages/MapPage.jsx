@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { CAMPUS, MAP_TILE_URL, MONITORING } from "@/config";
+import { CAMPUS, MONITORING } from "@/config";
+import { OPENSTREETMAP, POPNIX_PAGES } from "@/data-sources";
 import { useMapLayer, useOverview } from "@/data/queries";
 import { formatDate, formatNumber, isNumber } from "@/lib/format";
 import { Attribution, DataNotice, PageHeading, Panel, QueryState, StationStatus, isStaleReading } from "@/components/Monitoring";
@@ -66,7 +67,11 @@ export default function MapPage() {
         <DataNotice query={query} />
         <div className="map-layout">
           <MapContainer center={[CAMPUS.lat, CAMPUS.lng]} zoom={15} className="station-map" scrollWheelZoom={false}>
-            <TileLayer url={MAP_TILE_URL} maxZoom={19} attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' />
+            <TileLayer
+              url={OPENSTREETMAP.tileUrl}
+              maxZoom={19}
+              attribution={`&copy; <a href="${OPENSTREETMAP.attributionUrl}">OpenStreetMap</a> contributors`}
+            />
             <CircleMarker center={[CAMPUS.lat, CAMPUS.lng]} radius={8} pathOptions={{ color: "#fff", weight: 2, fillColor: "#ac225f", fillOpacity: 1 }}>
               <Tooltip>{CAMPUS.name}</Tooltip>
               <Popup>{CAMPUS.name} · จุดอ้างอิง</Popup>
@@ -76,7 +81,7 @@ export default function MapPage() {
           <div className="map-legend" aria-label="คำอธิบายสัญลักษณ์บนแผนที่">
             <span><i style={{ "--legend-color": "#ac225f" }} /> มหาวิทยาลัยศรีปทุม</span>
             <span><i style={{ "--legend-color": colors[layer] }} /> จุดตรวจวัด</span>
-            <a className="text-link" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">แจ้งปัญหาแผนที่</a>
+            <a className="text-link" href={OPENSTREETMAP.reportUrl} target="_blank" rel="noreferrer">แจ้งปัญหาแผนที่</a>
           </div>
         </div>
         {stations.length === 0 && <QueryState query={query} emptyTitle="ไม่มีจุดตรวจวัดที่มีพิกัดในชั้นนี้" />}
@@ -90,7 +95,7 @@ export default function MapPage() {
             ))}
           </ul>
         )}
-        <Attribution extra={layer === "river"} />
+        <Attribution sourceUrl={layer === "river" ? POPNIX_PAGES.chaoPhraya : undefined} extra={layer === "river"} />
       </Panel>
     </div>
   );

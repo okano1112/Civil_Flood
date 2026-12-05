@@ -1,24 +1,21 @@
-import { POPNIX_URL, REFRESH_MS } from "../src/config.js";
+import { REFRESH_MS } from "../src/config.js";
+import { POPNIX_API, POPNIX_API_URL_BY_PATH, POPNIX_RELAY_PATH } from "../src/data-sources.js";
 import { maxAgeSeconds, retryAfterMs } from "../src/data/http.js";
 
-const BASE_PATH = "/api/popnix/";
 const WINDOW_VALUES = new Set(["30", "60", "180", "360", "1440"]);
 const HISTORY_VALUES = new Set(["24", "72", "168", "720"]);
 const STATION_ID = /^[1-9]\d{0,8}$/;
-const ENDPOINTS = new Map([
-  ["api_overview.php", { w: { validate: (value) => WINDOW_VALUES.has(value), default: "60" } }],
-  ["api_history.php", {
+const QUERY_RULES = new Map([
+  [POPNIX_API.overview.path, { w: { validate: (value) => WINDOW_VALUES.has(value), default: "60" } }],
+  [POPNIX_API.history.path, {
     id: { validate: (value) => STATION_ID.test(value) },
     h: { validate: (value) => HISTORY_VALUES.has(value), default: "24" },
   }],
-  ["api_rain.php", {}],
-  ["api_river.php", {}],
-  ["api_roads.php", {}],
 ]);
 
-function upstreamUrl(path, query, rules) {
+function upstreamUrl(sourceUrl, query, rules) {
   if ([...query.keys()].some((key) => !Object.hasOwn(rules, key))) return null;
-  const url = new URL(path, POPNIX_URL);
+  const url = new URL(sourceUrl);
   for (const [key, rule] of Object.entries(rules)) {
     const requested = query.getAll(key);
     const value = requested[0] ?? rule.default;
@@ -36,6 +33,15 @@ function sendError(response, status, message, headers) {
   }).end(JSON.stringify({ error: message }));
 }
 
+function isValidJson(body) {
+  try {
+    JSON.parse(body);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function createPopnixRelay({ request = fetch, now = Date.now } = {}) {
   const cache = new Map();
   const inFlight = new Map();
@@ -51,15 +57,16 @@ export function createPopnixRelay({ request = fetch, now = Date.now } = {}) {
     const receivedAt = now();
     const retryAfter = upstream.headers.get("Retry-After");
     if (upstream.status === 429) {
-      blockedUntil = receivedAt + Math.max(REFRESH_MS, retryAfterMs(retryAfter, receivedAt));
+      const retryAt = receivedAt + Math.max(REFRESH_MS, retryAfterMs(retryAfter, receivedAt));
+      blockedUntil = Math.max(blockedUntil, retryAt);
     }
 
     const type = upstream.headers.get("Content-Type") ?? "";
-    const isJson = type.toLowerCase().includes("application/json");
+    const rawBody = await upstream.text();
+    const isJson = type.toLowerCase().includes("application/json") && isValidJson(rawBody);
     const status = upstream.ok && !isJson ? 502 : upstream.status;
     const cacheControl = upstream.headers.get("Cache-Control") ?? "no-store";
     const age = Math.max(0, Number(upstream.headers.get("Age")) || 0);
-    const rawBody = await upstream.text();
     const body = isJson ? rawBody : JSON.stringify({ error: "POPNIX did not return JSON" });
     const headers = {
       "Content-Type": "application/json; charset=utf-8",
@@ -79,18 +86,18 @@ export function createPopnixRelay({ request = fetch, now = Date.now } = {}) {
   }
 
   return async function relay(incoming, outgoing, next) {
-    if (!incoming.url?.startsWith(BASE_PATH)) return next();
+    if (!incoming.url?.startsWith(`${POPNIX_RELAY_PATH}/`)) return next();
     const url = new URL(incoming.url ?? "/", "http://localhost");
 
     if (incoming.method !== "GET") {
       return sendError(outgoing, 405, "Method not allowed", { Allow: "GET" });
     }
 
-    const endpoint = url.pathname.slice(BASE_PATH.length);
-    const rules = ENDPOINTS.get(endpoint);
-    if (!rules) return sendError(outgoing, 404, "Unknown POPNIX endpoint");
+    const path = url.pathname.slice(POPNIX_RELAY_PATH.length);
+    const sourceUrl = POPNIX_API_URL_BY_PATH.get(path);
+    if (!sourceUrl) return sendError(outgoing, 404, "Unknown POPNIX endpoint");
 
-    const upstream = upstreamUrl(endpoint, url.searchParams, rules);
+    const upstream = upstreamUrl(sourceUrl, url.searchParams, QUERY_RULES.get(path) ?? {});
     if (!upstream) return sendError(outgoing, 400, "Invalid POPNIX parameters");
 
     const key = upstream.href;

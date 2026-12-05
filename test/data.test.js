@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adaptHistory, adaptOverview, adaptRain, adaptRoads, parseThaiTimestamp } from "../src/data/adapters.js";
+import { QueryClient } from "@tanstack/react-query";
+import {
+  adaptHistory, adaptOverview, adaptRain, adaptRiver, adaptRoads, parseThaiTimestamp, selectRiverStation,
+} from "../src/data/adapters.js";
 import { readLastKnown, storeLastKnown } from "../src/data/cache.js";
 import { fetchPopnix, shouldRetry } from "../src/data/popnix.js";
+import { popnixQueryOptions } from "../src/data/queries.js";
 import { isOld } from "../src/lib/format.js";
 
 const measured = "2026-01-15 01:23:45";
@@ -24,6 +28,37 @@ test("รักษาค่าติดลบ ศูนย์ และค่า
   assert.equal(stations[0].measuredAt, timestamp);
   assert.equal(parseThaiTimestamp(""), null);
   assert.equal(parseThaiTimestamp(null), null);
+});
+
+test("แยกค่าคลองบางบัวกับค่าปากคลองตลาดตามรหัสสถานีและชื่อแหล่งน้ำ", () => {
+  const overview = adaptOverview({ stations: [
+    { id: 76, name: "ระดับน้ำ", river: "แม่น้ำเจ้าพระยา", wl: 1.21 },
+    { id: 22, name: "ผิดแหล่งน้ำ", river: "คลองอื่น", wl: 3 },
+    { id: 22, name: "ค.บางบัว", river: "คลองบางบัว", wl: -0.15, bank: 0.8 },
+  ] });
+  const neighbors = [
+    { code: "bma:22", name: "ค.บางบัว", river: "คลองบางบัว", wl: 0.5 },
+    { code: "bma:76", name: "ค.หลอด ส.ปากคลองตลาด", river: "คลองหลอด", wl: 0.9 },
+    { code: "bma:77", name: "ส.ปากคลองตลาด", river: "แม่น้ำเจ้าพระยา", wl: 1.8 },
+  ];
+  const target = {
+    code: "bma:76", name: "ส.ปากคลองตลาด", river: "แม่น้ำเจ้าพระยา", agency: "กทม.",
+    wl: "1.21", bank: "2.8", measured_at: measured,
+  };
+
+  assert.deepEqual(overview.stations.map(({ id, waterLevel, bank }) => [id, waterLevel, bank]), [[22, -0.15, 0.8]]);
+
+  const river = selectRiverStation(adaptRiver({ stations: [...neighbors, target] }).stations);
+  assert.equal(river.code, "bma:76");
+  assert.equal(river.river, "แม่น้ำเจ้าพระยา");
+  assert.equal(river.waterLevel, 1.21);
+  assert.equal(river.bank, 2.8);
+  assert.equal(river.measuredAt, timestamp);
+
+  assert.equal(selectRiverStation(adaptRiver({ stations: neighbors }).stations), undefined);
+  const withoutReading = selectRiverStation(adaptRiver({ stations: [...neighbors, { ...target, wl: null, bank: null }] }).stations);
+  assert.equal(withoutReading.waterLevel, null);
+  assert.equal(withoutReading.bank, null);
 });
 
 test("ตรวจโครงสร้างก่อนใช้และติดป้ายข้อมูลย้อนหลังที่รวมช่วงเวลา", () => {
@@ -77,14 +112,53 @@ test("แคชใช้ค่าล่าสุดจาก endpoint เดิ�
   }
 });
 
-test("fetch ผ่าน origin เดียวกัน เคารพ max-age ตรวจรูปแบบ และชะลอหลัง HTTP 429", async (context) => {
+test("เก็บค่าตรวจวัดเดิมพร้อมสถานะข้อมูลเก่าจนกว่า API จะส่งค่าที่ใช้ได้", async (context) => {
+  const fetch = context.mock.method(globalThis, "fetch");
+  const client = new QueryClient();
+  const options = {
+    ...popnixQueryOptions({
+      path: "/api_overview.php",
+      adapt: adaptOverview,
+      hasMeasurements: ({ stations }) => stations.some((station) => station.waterLevel !== null),
+    }),
+    staleTime: 0,
+    retry: false,
+  };
+  const station = { id: 22, name: "ค.บางบัว", river: "คลองบางบัว", wl: -0.15, measured_at: measured };
+
+  fetch.mock.mockImplementationOnce(async () => Response.json({ stations: [] }));
+  const empty = await client.fetchQuery(options);
+  assert.deepEqual(empty.value.stations, []);
+  assert.equal(empty.restored, undefined);
+
+  fetch.mock.mockImplementationOnce(async () => Response.json({ stations: [station] }));
+  const first = await client.fetchQuery(options);
+  assert.equal(first.value.stations[0].waterLevel, -0.15);
+
+  fetch.mock.mockImplementationOnce(async () => Response.json({ stations: [] }));
+  const restored = await client.fetchQuery(options);
+  assert.equal(restored.restored, true);
+  assert.equal(restored.value.stations[0].measuredAt, timestamp);
+  assert.equal(restored.receivedAt, first.receivedAt);
+
+  fetch.mock.mockImplementationOnce(async () => Response.json({ stations: [] }, { status: 502 }));
+  await assert.rejects(client.fetchQuery(options), { status: 502 });
+  assert.deepEqual(client.getQueryData(options.queryKey), restored);
+
+  fetch.mock.mockImplementationOnce(async () => Response.json({ stations: [{ ...station, wl: 0 }] }));
+  const updated = await client.fetchQuery(options);
+  assert.equal(updated.value.stations[0].waterLevel, 0);
+  assert.equal(updated.restored, undefined);
+});
+
+test("fetch ผ่าน origin เดียวกัน คำนึงถึงอายุแคช ตรวจรูปแบบ และชะลอหลัง HTTP 429", async (context) => {
   const fetch = context.mock.method(globalThis, "fetch");
   fetch.mock.mockImplementationOnce(async () => new Response('{"stations":[]}', {
-    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=120", "X-Cache": "STALE" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=120", Age: "30", "X-Cache": "STALE" },
   }));
   const result = await fetchPopnix("/api_overview.php", { w: 60 });
   assert.equal(fetch.mock.calls[0].arguments[0], "/api/popnix/api_overview.php?w=60");
-  assert.equal(result.refreshMs, 120_000);
+  assert.equal(result.refreshMs, 90_000);
   assert.equal(result.upstreamStale, true);
   assert.deepEqual(result.payload, { stations: [] });
 
@@ -98,8 +172,10 @@ test("fetch ผ่าน origin เดียวกัน เคารพ max-age
   });
   await assert.rejects(fetchPopnix("/api_overview.php"), (error) => shouldRetry(0, error) && !shouldRetry(1, error));
 
-  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 429 }));
-  await assert.rejects(fetchPopnix("/api_overview.php"), (error) => error.status === 429 && !shouldRetry(0, error));
-  await assert.rejects(fetchPopnix("/api_rain.php"), { status: 429 });
+  const before = Date.now();
+  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 429, headers: { "Retry-After": "120" } }));
+  await assert.rejects(fetchPopnix("/api_overview.php"), (error) =>
+    error.status === 429 && error.retryAt >= before + 120_000 && !shouldRetry(0, error));
+  await assert.rejects(fetchPopnix("/api_rain.php"), (error) => error.status === 429 && error.retryAt >= before + 120_000);
   assert.equal(fetch.mock.callCount(), 4);
 });

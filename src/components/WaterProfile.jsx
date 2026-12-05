@@ -214,17 +214,16 @@ function RainReadout({ rain }) {
   );
 }
 
-export function WaterProfile({ station, stale = false }) {
+export function WaterProfile({ station, sceneRain }) {
   const [paused, setPaused] = useState(false);
   const profile = buildWaterProfile(station);
   const rainQuery = useRain(profile !== null && isNumber(station.lat) && isNumber(station.lng));
   if (!profile) return <EmptyState title="ไม่มีระดับน้ำสำหรับแสดงภาพ" />;
 
-  const rain = getProfileRain(rainQuery, station);
-  const wet = rain.kind === "wet";
+  const hourlyRain = getProfileRain(rainQuery, station);
+  const wet = sceneRain?.isRaining === true;
   const hasWaterFill = isNumber(station.bed) && profile.waterLevel > station.bed;
-  const canMoveWater = !stale && hasWaterFill;
-  const canMove = canMoveWater || wet;
+  const canMove = hasWaterFill || wet;
   const sectionKey = [station.id, profile.scale.min, profile.scale.max, station.bank, station.bed].join(":");
 
   return (
@@ -234,9 +233,9 @@ export function WaterProfile({ station, stale = false }) {
         profile={profile}
         bank={station.bank}
         bed={station.bed}
-        weather={rain.kind}
+        weather={sceneRain?.kind}
         motion={canMove && !paused}
-        waterMotion={canMoveWater && !paused}
+        waterMotion={hasWaterFill && !paused}
         hasWaterFill={hasWaterFill}
       />
       <div className="water-profile-readout">
@@ -258,7 +257,7 @@ export function WaterProfile({ station, stale = false }) {
             ))}
           </dl>
         )}
-        <RainReadout rain={rain} />
+        <RainReadout rain={hourlyRain} />
       </div>
       <figcaption className="water-profile-caption">
         <span>เส้นสีฟ้าแสดงค่าตรวจวัด · คลื่นและเม็ดฝนเป็นภาพประกอบ</span>

@@ -62,9 +62,9 @@ export function adaptOverview(payload) {
     delta: numberOrNull(item.delta),
     trend: textOrNull(item.trend),
   })).filter((station) => station.id !== null && station.name);
-  const targets = stations.filter((station) =>
-    station.id === MONITORING.primaryStationId || MONITORING.stationIds.includes(station.id)
-    || MONITORING.canalNames.includes(station.river),
+  const targets = stations.filter(({ id, river }) =>
+    MONITORING.canalNames.includes(river)
+    || (river === null && (id === MONITORING.primaryStationId || MONITORING.stationIds.includes(id))),
   );
   targets.sort((a, b) => Number(b.id === MONITORING.primaryStationId) - Number(a.id === MONITORING.primaryStationId));
   return { summary: summary(payload.summary), stations: targets };
@@ -101,10 +101,16 @@ export function adaptRiver(payload) {
     ...place(item),
     code: textOrNull(item.code),
     agency: textOrNull(item.agency),
+    river: textOrNull(item.river),
     waterLevel: numberOrNull(item.wl),
     bank: numberOrNull(item.bank),
   })).filter((station) => station.code && station.name);
   return { summary: summary(payload.summary), stations };
+}
+
+export function selectRiverStation(stations = []) {
+  const { code, river } = MONITORING.riverStation;
+  return stations.find((station) => station.code === code && station.river === river);
 }
 
 export function adaptRoads(payload) {

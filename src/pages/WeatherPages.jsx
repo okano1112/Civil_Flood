@@ -1,5 +1,6 @@
 import { ExternalLink, Wind } from "lucide-react";
 import { CAMPUS, MONITORING, WINDY_ENABLED } from "@/config";
+import { WINDY } from "@/data-sources";
 import { useRain } from "@/data/queries";
 import { distanceKm, formatDate, formatNumber, isNumber } from "@/lib/format";
 import { Attribution, DataNotice, EmptyState, PageHeading, Panel, QueryState, isStaleReading } from "@/components/Monitoring";
@@ -51,23 +52,24 @@ export function RainfallPage() {
   );
 }
 
-const embedUrl = new URL("https://embed.windy.com/embed.html");
+const embedUrl = new URL(WINDY.embedUrl);
 embedUrl.search = new URLSearchParams({
   type: "map", location: "coordinates", zoom: "10", overlay: "wind", product: "ecmwf",
   level: "surface", metricWind: "km/h", metricTemp: "°C", lat: CAMPUS.lat, lon: CAMPUS.lng,
   detailLat: CAMPUS.lat, detailLon: CAMPUS.lng, detail: "false", marker: "true",
 });
-const windyLink = `https://www.windy.com/?wind,${CAMPUS.lat},${CAMPUS.lng},10`;
+const windyLink = new URL(WINDY.pageUrl);
+windyLink.search = `wind,${CAMPUS.lat},${CAMPUS.lng},10`;
 
 export function WindPage() {
   return (
     <div className="page-stack">
       <PageHeading title="แผนที่ลม"><Wind size={18} aria-hidden="true" /> ลมระดับพื้นผิว · วิทยาเขตบางเขน · กม./ชม.</PageHeading>
-      <Panel title="แผนที่พยากรณ์ลม" action={<a className="text-link" href={windyLink} target="_blank" rel="noreferrer">เปิด Windy.com <ExternalLink size={15} /></a>}>
+      <Panel title="แผนที่พยากรณ์ลม" action={<a className="text-link" href={windyLink.href} target="_blank" rel="noreferrer">เปิด Windy.com <ExternalLink size={15} /></a>}>
         {WINDY_ENABLED ? (
           <iframe className="windy-frame" src={embedUrl.href} title="Windy.com แผนที่ลมระดับพื้นผิวบริเวณศรีปทุม" loading="lazy" allowFullScreen />
         ) : <EmptyState title="ปิดการแสดงแผนที่ลมในเว็บไซต์นี้">เปิดลิงก์ Windy.com เพื่อดูแผนที่ได้โดยตรง</EmptyState>}
-        <p className="attribution">ข้อมูลพยากรณ์และแผนที่จาก <a href="https://www.windy.com/" target="_blank" rel="noreferrer">Windy.com</a></p>
+        <p className="attribution">ข้อมูลพยากรณ์และแผนที่จาก <a href={WINDY.pageUrl} target="_blank" rel="noreferrer">Windy.com</a></p>
       </Panel>
     </div>
   );

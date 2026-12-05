@@ -1,0 +1,139 @@
+.waterway-scene {
+  margin: 0;
+  padding: clamp(0.75rem, 2.5vw, 1.6rem);
+  color: #e9f2f7;
+  background: #101f2d;
+  border: 1px solid #294052;
+  border-radius: calc(var(--radius) + 0.25rem);
+  box-shadow: 0 10px 26px #18334622;
+}
+
+.waterway-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 0.7rem 1.4rem;
+  margin-bottom: 0.85rem;
+}
+
+.waterway-heading h2 { font-size: clamp(1.1rem, 2vw, 1.5rem); font-weight: 740; }
+.waterway-date { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.25rem; color: #b4c8d7; font-size: 0.875rem; }
+.waterway-reading { color: #cbdce8; font-size: 0.9rem; text-align: end; }
+.waterway-reading strong { color: #ecf6fc; }
+.waterway-reading .waterway-value {
+  margin-right: 0.2rem;
+  color: #83e3ef;
+  font-size: clamp(1.85rem, 4vw, 3rem);
+  font-weight: 780;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+.waterway-missing, .waterway-outage { color: #ffddab; }
+
+.waterway-drawing {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+  border-radius: var(--radius);
+  --sky-top: #101d37;
+  --sky-bottom: #52798a;
+  --sun: #fff0ce;
+  --far: #334c61;
+  --facade: #c1cdd0;
+  --side: #667b88;
+  --glass: #243d50;
+  --rooflight: #d5d9d8;
+  --window: #f4d69a;
+  --tree: #315c55;
+  --tree2: #426c5d;
+  --roof: #4e5359;
+  --pavement: #929a98;
+  --rail: #b1bfc2;
+  --wall-top: #667a80;
+  --water-top: #4eb1c1;
+  --water-middle: #246a89;
+  --water-front: #96e5eb;
+}
+.waterway-drawing[data-day="true"] {
+  --sky-top: #7ab5d5;
+  --sky-bottom: #e1edf0;
+  --sun: #fff3be;
+  --far: #9db5be;
+  --facade: #f4f3eb;
+  --side: #a6b6bf;
+  --glass: #527e98;
+  --rooflight: #fff9e8;
+  --window: #91b9cf;
+  --tree: #43866a;
+  --tree2: #75a47b;
+  --roof: #596b70;
+  --pavement: #c4c8bc;
+  --rail: #f2f2e8;
+  --wall-top: #9da59d;
+  --water-top: #6ab9c4;
+  --water-middle: #37869b;
+  --water-front: #b5eaed;
+}
+.waterway-drawing[data-raining="true"] {
+  --sky-top: #1a2b41;
+  --sky-bottom: #506e7b;
+}
+.waterway-drawing[data-raining="true"][data-day="true"] {
+  --sky-top: #657e93;
+  --sky-bottom: #b3c6cf;
+}
+.waterway-tick { fill: #e0eff5; font-size: 18px; font-variant-numeric: tabular-nums; }
+.waterway-surface { transform: translateY(var(--water-y)); }
+.waterway-wave { animation: waterway-current 9s linear infinite paused; }
+.waterway-wave-back { animation-direction: reverse; }
+.waterway-wave-front { opacity: 0.55; animation-duration: 6s; animation-delay: -1.2s; }
+.waterway-flow { --current-travel: -240px; animation: waterway-current 6s linear infinite paused; }
+.waterway-glints { fill: none; stroke: #c1edf8; stroke-opacity: 0.62; stroke-width: 2.3; stroke-linecap: round; }
+.waterway-drawing[data-moving="true"] .waterway-surface { transition: transform 0.8s ease; }
+.waterway-drawing[data-moving="true"] :is(.waterway-wave, .waterway-flow, .water-scene-rain-drop, .water-scene-rain-ring) {
+  animation-play-state: running;
+}
+@keyframes waterway-current { to { transform: translateX(var(--current-travel)); } }
+
+.waterway-caption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.8rem 1rem; margin-top: 0.85rem; }
+.waterway-caption p { color: #b4c8d7; font-size: 0.83rem; line-height: 1.5; }
+.waterway-rain-reading a { color: #9bedfa; text-decoration: underline; text-underline-offset: 0.16em; }
+.waterway-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin-bottom: 0.2rem; font-size: 0.875rem; }
+.waterway-legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.waterway-legend i { width: 1rem; border-top: 2px solid #9bedfa; }
+.waterway-legend .waterway-bank-mark { border-top: 2px dashed #ffddab; }
+.waterway-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.8rem; }
+.waterway-live-state { display: inline-flex; align-items: center; gap: 0.35rem; color: #c2d7e4; font-size: 0.875rem; }
+.waterway-controls button {
+  display: inline-flex;
+  gap: 0.34rem;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.32rem 0.65rem;
+  color: #e7f0f6;
+  background: #1a3346;
+  border: 1px solid #3c5769;
+  border-radius: 0.52rem;
+  font-size: 0.85rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.waterway-controls button:hover { background: #28485e; }
+.waterway-controls button:focus-visible { outline-color: #83e3ef; }
+
+.waterway-profile-details summary { cursor: pointer; font-weight: 750; }
+.waterway-profile-details[open] summary { margin-bottom: 1rem; }
+.waterway-profile-details .small-text { margin-top: 0.7rem; }
+
+@media (max-width: 42rem) {
+  .waterway-reading { text-align: start; }
+  .waterway-tick { font-size: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waterway-drawing :is(.waterway-wave, .waterway-flow) { animation: none; }
+  .waterway-drawing[data-moving="true"] .waterway-surface { transition: none; }
+  .waterway-controls .waterway-motion-control { display: none; }
+}

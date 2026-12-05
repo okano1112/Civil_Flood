@@ -2,13 +2,17 @@ import { useState } from "react";
 import { Activity, ChartNoAxesCombined } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { MONITORING, HISTORY_RANGES } from "@/config";
+import { POPNIX_PAGES } from "@/data-sources";
 import { useOverview } from "@/data/queries";
+import { useSceneRain } from "@/data/sceneRain";
+import { useSceneClock } from "@/lib/useSceneClock";
 import {
   Attribution, DataNotice, PageHeading, Panel, QueryState,
-  StationDetails, StationSelect, StationSummary, isStaleReading,
+  StationDetails, StationSelect, StationSummary,
 } from "@/components/Monitoring";
 import { HistoryPanel } from "@/components/HistoryPanel";
 import { WaterProfile } from "@/components/WaterProfile";
+import { WaterwayScene } from "@/components/WaterwayScene";
 
 function useSelectedStation() {
   const query = useOverview();
@@ -60,19 +64,26 @@ export function OverviewPage() {
 
 export function WaterPage() {
   const { query, stations, station, setSelected } = useSelectedStation();
+  const now = useSceneClock();
+  const rain = useSceneRain(station?.id === MONITORING.primaryStationId ? "canal" : null);
   return (
     <div className="page-stack">
-      <PageHeading title="ระดับน้ำสถานี" action={<StationSelect stations={stations} value={station?.id} onChange={setSelected} />}>
-        {station ? <>{station.name} · สถานี {station.id}{station.river && <> · {station.river}</>}</> : "คลองบางบัว"}
+      <PageHeading title="คลองบางบัว" action={<StationSelect stations={stations} value={station?.id} onChange={setSelected} />}>
+        {station ? <>{station.name} · สถานี {station.id} · </> : null}มหาวิทยาลัยศรีปทุม วิทยาเขตบางเขน
       </PageHeading>
       {station ? (
         <>
           <DataNotice query={query} measuredAt={station.measuredAt} />
-          <Panel title="ระดับน้ำเทียบตลิ่ง" className="profile-panel">
-            <WaterProfile station={station} stale={isStaleReading(query, station.measuredAt, MONITORING.canalStaleMinutes)} />
+          <div>
+            <WaterwayScene station={station} rain={rain} now={now} />
+            <Attribution sourceUrl={POPNIX_PAGES.canalStation.replace("{id}", station.id)} />
+          </div>
+          <details className="panel profile-panel waterway-profile-details">
+            <summary>หน้าตัดคลองและฝนใกล้สถานี</summary>
+            <WaterProfile station={station} sceneRain={rain} />
             <p className="small-text">ม.รทก. คือเมตรเทียบระดับน้ำทะเลปานกลาง ค่าติดลบแสดงระดับที่ต่ำกว่าจุดอ้างอิงนี้</p>
             <Attribution extra />
-          </Panel>
+          </details>
           <StationDetails station={station} query={query} />
         </>
       ) : <StationUnavailable query={query} />}

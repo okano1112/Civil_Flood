@@ -1,8 +1,17 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
+import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
+import { createLineAlertApi } from "./line.js";
 import { createPopnixRelay } from "./popnix.js";
+import { createSceneRainApi } from "./sceneRain.js";
+
+try {
+  loadEnvFile(new URL("../.env.local", import.meta.url));
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
 
 const root = fileURLToPath(new URL("../dist", import.meta.url));
 const indexPath = resolve(root, "index.html");
@@ -15,6 +24,8 @@ const contentTypes = {
   ".woff2": "font/woff2",
 };
 const relay = createPopnixRelay();
+const sceneRain = createSceneRainApi();
+const lineAlerts = createLineAlertApi();
 
 let indexExists = false;
 try {
@@ -64,7 +75,11 @@ if (indexExists) {
   const host = process.env.HOST ?? "127.0.0.1";
   const port = Number(process.env.PORT ?? 4173);
   createServer((request, response) => {
-    return relay(request, response, () => serveApp(request, response)).catch(() => {
+    return relay(request, response, () => {
+      return sceneRain(request, response, () => {
+        return lineAlerts(request, response, () => serveApp(request, response));
+      });
+    }).catch(() => {
       if (!response.headersSent) response.writeHead(500);
       response.end();
     });

@@ -6,6 +6,7 @@ import "@fontsource-variable/noto-sans-thai";
 import "@/index.css";
 import { Layout } from "@/components/Layout";
 import { Loading, PageHeading } from "@/components/Monitoring";
+import { RiverPage } from "@/pages/RiverPage";
 import { HistoryPage, OverviewPage, WaterPage } from "@/pages/WaterPages";
 import { RainfallPage, WindPage } from "@/pages/WeatherPages";
 
@@ -22,6 +23,7 @@ createRoot(document.getElementById("root")).render(
             <Routes>
               <Route index element={<OverviewPage />} />
               <Route path="water" element={<WaterPage />} />
+              <Route path="river" element={<RiverPage />} />
               <Route path="map" element={<MapPage />} />
               <Route path="history" element={<HistoryPage />} />
               <Route path="rainfall" element={<RainfallPage />} />

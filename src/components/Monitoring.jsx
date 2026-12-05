@@ -1,6 +1,7 @@
 import { AlertCircle, Clock3, CloudOff, Database, LoaderCircle, MapPin, Radio } from "lucide-react";
 import { Link } from "react-router-dom";
-import { MONITORING, POPNIX_URL } from "@/config";
+import { MONITORING } from "@/config";
+import { POPNIX_PAGES } from "@/data-sources";
 import { formatDate, formatNumber, formatSigned, isNumber, isOld } from "@/lib/format";
 import { Button } from "./ui/button";
 
@@ -31,13 +32,13 @@ export function Panel({ title, children, action, className = "" }) {
   );
 }
 
-export function Attribution({ extra, agency }) {
+export function Attribution({ extra, agency, sourceUrl = POPNIX_PAGES.home }) {
   const agencies = [extra && "สถาบันสารสนเทศทรัพยากรน้ำ (สสน.)", agency && agency !== "สสน." && agency !== "กทม." && agency]
     .filter(Boolean);
   return (
     <p className="attribution">
       <Database size={15} aria-hidden="true" />
-      <span>ข้อมูล: สำนักการระบายน้ำ กรุงเทพมหานคร ผ่าน <a href={POPNIX_URL} target="_blank" rel="noreferrer">POPNIX Flood (flood.pop.in.th)</a>
+      <span>ข้อมูล: สำนักการระบายน้ำ กรุงเทพมหานคร ผ่าน <a href={sourceUrl} target="_blank" rel="noreferrer">POPNIX Flood (flood.pop.in.th)</a>
         {agencies.length > 0 && <> · {agencies.join(" · ")}</>}
       </span>
     </p>

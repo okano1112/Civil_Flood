@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { Readable } from "node:stream";
+import test from "node:test";
+import { createLineAlertApi } from "../server/line.js";
+
+const env = {
+  LINE_CHANNEL_ACCESS_TOKEN: "test-channel-token",
+  LINE_TARGET_ID: "U" + "a".repeat(32),
+  LINE_ALERT_API_KEY: "test-api-key",
+};
+const retryKey = "123e4567-e89b-42d3-a456-426614174000";
+
+async function call(api, { url = "/api/alerts/line", method = "POST", headers, body = '{"message":"ทดสอบ"}' } = {}) {
+  const request = Object.assign(Readable.from([Buffer.from(body)]), {
+    url, method,
+    headers: {
+      "authorization": `Bearer ${env.LINE_ALERT_API_KEY}`,
+      "content-type": "application/json",
+      ...headers,
+    },
+  });
+  const result = {};
+  await api(request, {
+    writeHead(status, headers) {
+      result.status = status;
+      result.headers = headers;
+      return this;
+    },
+    end(payload) {
+      result.payload = JSON.parse(payload);
+    },
+  }, () => { result.next = true; });
+  return result;
+}
+
+test("ป้องกันการส่ง LINE เมื่อยังไม่ตั้งค่าหรือคำขอไม่ผ่านการตรวจสอบ", async () => {
+  const requestLine = () => assert.fail("Invalid requests must not contact LINE");
+  const api = createLineAlertApi(env, { requestLine });
+  assert.deepEqual(await call(api, { url: "/api/popnix/api_overview.php" }), { next: true });
+  assert.equal((await call(api, { method: "GET" })).status, 405);
+  assert.equal((await call(createLineAlertApi({}, { requestLine }))).status, 503);
+  assert.equal((await call(api, { headers: { authorization: "Bearer wrong-key" } })).status, 401);
+  assert.equal((await call(api, { headers: { "content-type": "text/plain" } })).status, 415);
+  assert.equal((await call(api, { headers: { "idempotency-key": "invalid" } })).status, 400);
+  assert.equal((await call(api, { body: "{" })).status, 400);
+  assert.equal((await call(api, { body: '{"message":"ทดสอบ","to":"other"}' })).status, 400);
+  const longMessage = JSON.stringify({ message: "🚨".repeat(2_501) });
+  assert.equal((await call(api, { body: longMessage })).status, 400);
+  assert.equal((await call(api, { body: " ".repeat(32_769) })).status, 413);
+});
+
+test("ส่งข้อความไทยถึงผู้รับที่กำหนดและใช้ UUID เดิมเมื่อส่งซ้ำ", async () => {
+  const calls = [];
+  const api = createLineAlertApi(env, {
+    requestLine: async (url, options) => {
+      calls.push({ url, options });
+      return calls.length === 1
+        ? Response.json({}, { headers: { "X-Line-Request-Id": "original" } })
+        : Response.json({}, { status: 409, headers: { "X-Line-Accepted-Request-Id": "original" } });
+    },
+  });
+  const headers = { "idempotency-key": retryKey };
+  const sent = await call(api, { headers });
+  const duplicate = await call(api, { headers });
+  assert.equal(sent.status, 200);
+  assert.equal(duplicate.status, 200);
+  assert.deepEqual(sent.payload, { status: "accepted", requestId: "original", duplicate: false });
+  assert.deepEqual(duplicate.payload, { ...sent.payload, duplicate: true });
+  assert.equal(sent.headers["Idempotency-Key"], retryKey);
+  for (const { url, options } of calls) {
+    assert.equal(url, "https://api.line.me/v2/bot/message/push");
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers.Authorization, `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`);
+    assert.equal(options.headers["X-Line-Retry-Key"], retryKey);
+    assert.deepEqual(JSON.parse(options.body), {
+      to: env.LINE_TARGET_ID, messages: [{ type: "text", text: "ทดสอบ" }],
+    });
+  }
+});
+
+test("ส่งคืนสถานะ LINE โดยไม่เปิดเผยรายละเอียด upstream และคืนคีย์สำหรับส่งซ้ำ", async () => {
+  const api = createLineAlertApi(env, {
+    requestLine: async () => Response.json({ message: "upstream detail" }, {
+      status: 429, headers: { "Retry-After": "60", "X-Line-Request-Id": "limited" },
+    }),
+  });
+  const result = await call(api);
+  assert.equal(result.status, 429);
+  assert.equal(result.payload.lineStatus, 429);
+  assert.equal(result.payload.requestId, "limited");
+  assert.ok(!JSON.stringify(result.payload).includes("upstream detail"));
+  assert.equal(result.headers["Retry-After"], "60");
+  assert.match(result.headers["Idempotency-Key"], /^[\da-f-]{36}$/);
+});

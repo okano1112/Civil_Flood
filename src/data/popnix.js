@@ -1,10 +1,12 @@
-import { POPNIX_URL, REFRESH_MS } from "../config.js";
+import { REFRESH_MS } from "../config.js";
+import { POPNIX_API_URL_BY_PATH, POPNIX_RELAY_PATH } from "../data-sources.js";
 import { maxAgeSeconds, retryAfterMs } from "./http.js";
 
 class PopnixError extends Error {
-  constructor(message, status) {
+  constructor(message, status, retryAt) {
     super(message);
     this.status = status;
+    this.retryAt = retryAt;
   }
 }
 
@@ -12,13 +14,17 @@ let rateLimitedUntil = 0;
 
 export async function fetchPopnix(path, params, signal) {
   if (Date.now() < rateLimitedUntil) {
-    throw new PopnixError("POPNIX จำกัดความถี่ชั่วคราว", 429);
+    throw new PopnixError("POPNIX จำกัดความถี่ชั่วคราว", 429, rateLimitedUntil);
   }
 
-  const base = import.meta.env?.VITE_POPNIX_API_MODE === "direct" ? POPNIX_URL : "/api/popnix";
-  const search = new URLSearchParams(params).toString();
-  const url = base + path + (search ? "?" + search : "");
-  const timeout = AbortSignal.timeout(12_000);
+  const query = new URLSearchParams(params);
+  let url = POPNIX_RELAY_PATH + path + (query.size ? `?${query}` : "");
+  if (import.meta.env?.VITE_POPNIX_API_MODE === "direct") {
+    const upstream = new URL(POPNIX_API_URL_BY_PATH.get(path));
+    for (const [key, value] of query) upstream.searchParams.set(key, value);
+    url = upstream.href;
+  }
+  const timeout = AbortSignal.timeout(15_000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let response;
   let payload;
@@ -26,11 +32,12 @@ export async function fetchPopnix(path, params, signal) {
     response = await fetch(url, { signal: requestSignal, credentials: "omit" });
     if (response.status === 429) {
       const now = Date.now();
-      rateLimitedUntil = now + Math.max(REFRESH_MS, retryAfterMs(response.headers.get("Retry-After"), now));
-      throw new PopnixError("POPNIX จำกัดความถี่ชั่วคราว", 429);
+      const retryAt = now + Math.max(REFRESH_MS, retryAfterMs(response.headers.get("Retry-After"), now));
+      rateLimitedUntil = Math.max(rateLimitedUntil, retryAt);
+      throw new PopnixError("POPNIX จำกัดความถี่ชั่วคราว", 429, rateLimitedUntil);
     }
     if (!response.ok) throw new PopnixError(`โหลดข้อมูล POPNIX ไม่สำเร็จ (HTTP ${response.status})`, response.status);
-    if (!response.headers.get("Content-Type")?.includes("application/json")) {
+    if (!response.headers.get("Content-Type")?.toLowerCase().includes("application/json")) {
       throw new Error("POPNIX ตอบกลับในรูปแบบที่ไม่ใช่ JSON");
     }
     payload = await response.json();
@@ -43,11 +50,12 @@ export async function fetchPopnix(path, params, signal) {
   }
   const cacheControl = response.headers.get("Cache-Control") ?? "";
   const maxAge = maxAgeSeconds(cacheControl);
+  const age = Math.max(0, Number(response.headers.get("Age")) || 0);
   return {
     payload,
     receivedAt: Date.now(),
     upstreamStale: response.headers.get("X-Cache")?.toUpperCase() === "STALE",
-    refreshMs: Math.max(REFRESH_MS, maxAge * 1000),
+    refreshMs: Math.max(REFRESH_MS, (maxAge - age) * 1000),
     canPersist: !/(?:^|,)\s*no-store(?:,|$)/i.test(cacheControl),
   };
 }

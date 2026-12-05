@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { Activity, ChartNoAxesCombined, CloudRain, Droplet, FlaskConical, LayoutGrid, MapPin, Menu, Wind } from "lucide-react";
+import { Activity, ChartNoAxesCombined, CloudRain, Droplet, FlaskConical, LayoutGrid, MapPin, Menu, Waves, Wind } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { APP_NAME } from "@/config";
 import { Button } from "./ui/button";
@@ -7,7 +7,8 @@ import { Sheet, SheetClose } from "./ui/sheet";
 
 const liveLinks = [
   { to: "/", label: "ภาพรวม", icon: LayoutGrid },
-  { to: "/water", label: "รายละเอียดสถานี", icon: Activity },
+  { to: "/water", label: "คลองบางบัว", icon: Activity },
+  { to: "/river", label: "แม่น้ำเจ้าพระยา", icon: Waves },
   { to: "/map", label: "แผนที่สถานี", icon: MapPin },
   { to: "/history", label: "ข้อมูลย้อนหลัง", icon: ChartNoAxesCombined },
   { to: "/rainfall", label: "ปริมาณฝน", icon: CloudRain },

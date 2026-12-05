@@ -93,3 +93,24 @@ test("แสดงข้อผิดพลาดเมื่อเชื่อ�
   await run(relay, prefix + "api_rain.php");
   assert.equal(count, 3);
 });
+
+test("ส่ง 502 สำหรับ JSON ที่เสียหายและเรียกต้นทางใหม่ทันที", async () => {
+  const requests = [];
+  let count = 0;
+  const headers = { "Content-Type": "application/json", "Cache-Control": "public, max-age=60" };
+  const relay = createPopnixRelay({
+    request: async (url) => {
+      requests.push(url.href);
+      return new Response(++count === 1 ? '{"stations":' : '{"stations":[]}', { headers });
+    },
+    now: () => start,
+  });
+
+  const rejected = await run(relay, prefix + "api_river.php");
+  assert.equal(rejected.status, 502);
+  assert.equal(rejected.headers["Cache-Control"], "no-store");
+  const recovered = await run(relay, prefix + "api_river.php");
+  assert.equal(recovered.status, 200);
+  assert.deepEqual(recovered.payload, { stations: [] });
+  assert.deepEqual(requests, Array(2).fill("https://flood.pop.in.th/api_river.php"));
+});
