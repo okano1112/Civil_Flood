@@ -6,8 +6,10 @@ import "@fontsource-variable/noto-sans-thai";
 import "@/index.css";
 import { Layout } from "@/components/Layout";
 import { Loading, PageHeading } from "@/components/Monitoring";
+import { HistoryPage } from "@/pages/HistoryPage";
+import { OverviewPage } from "@/pages/OverviewPage";
 import { RiverPage } from "@/pages/RiverPage";
-import { HistoryPage, OverviewPage, WaterPage } from "@/pages/WaterPages";
+import { WaterPage } from "@/pages/WaterPage";
 import { RainfallPage, WindPage } from "@/pages/WeatherPages";
 
 const MapPage = lazy(() => import("@/pages/MapPage"));

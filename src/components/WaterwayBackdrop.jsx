@@ -41,6 +41,10 @@ function BangBuaBackdrop() {
       <path d="M87 215h51v42H87zM153 218h60v39h-60zM228 215h50v42h-50z" fill="var(--glass)" />
       <rect x="146" y="210" width="73" height="7" rx="2" fill="#ed4c91" />
 
+      {/* ป้าย SPU บนด้านหน้าอาคาร */}
+      <rect x="118" y="66" width="130" height="85" rx="4" fill="#fff" stroke="#ecdae2" />
+      <image href="/spu-logo.png" x="128" y="75" width="110" height="66" />
+
       <rect x="320" y="144" width="138" height="114" fill="var(--side)" />
       <rect x="326" y="149" width="126" height="77" fill="var(--glass)" />
       {Array.from({ length: 40 }, (_, index) => (

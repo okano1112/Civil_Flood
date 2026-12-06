@@ -69,6 +69,15 @@ export function QueryState({ query, emptyTitle }) {
   return <EmptyState title={emptyTitle} />;
 }
 
+export function CanalStationUnavailable({ query }) {
+  return (
+    <Panel title="สถานีคลองบางบัว">
+      <QueryState query={query} emptyTitle="ไม่พบสถานีเป้าหมายในข้อมูล POPNIX" />
+      <Attribution />
+    </Panel>
+  );
+}
+
 export function isStaleReading(query, measuredAt, minutes) {
   return Boolean(query.isError || query.data?.restored || isOld(query.data, measuredAt, minutes));
 }

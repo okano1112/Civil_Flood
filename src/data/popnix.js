@@ -1,5 +1,5 @@
 import { REFRESH_MS } from "../config.js";
-import { POPNIX_API_URL_BY_PATH, POPNIX_RELAY_PATH } from "../data-sources.js";
+import { findPopnixEndpoint, POPNIX_RELAY_PATH } from "../data-sources.js";
 import { maxAgeSeconds, retryAfterMs } from "./http.js";
 
 class PopnixError extends Error {
@@ -12,18 +12,28 @@ class PopnixError extends Error {
 
 let rateLimitedUntil = 0;
 
+function popnixRequestUrl(path, params) {
+  const query = new URLSearchParams(params);
+  if (import.meta.env?.VITE_POPNIX_API_MODE === "direct") {
+    const endpoint = findPopnixEndpoint(path);
+    if (!endpoint) throw new Error(`ไม่พบ URL ต้นทาง POPNIX สำหรับ ${path}`);
+
+    const url = new URL(endpoint.url);
+    for (const [key, value] of query) url.searchParams.set(key, value);
+    return url.href;
+  }
+
+  const relayUrl = POPNIX_RELAY_PATH + path;
+  if (query.size === 0) return relayUrl;
+  return `${relayUrl}?${query}`;
+}
+
 export async function fetchPopnix(path, params, signal) {
   if (Date.now() < rateLimitedUntil) {
     throw new PopnixError("POPNIX จำกัดความถี่ชั่วคราว", 429, rateLimitedUntil);
   }
 
-  const query = new URLSearchParams(params);
-  let url = POPNIX_RELAY_PATH + path + (query.size ? `?${query}` : "");
-  if (import.meta.env?.VITE_POPNIX_API_MODE === "direct") {
-    const upstream = new URL(POPNIX_API_URL_BY_PATH.get(path));
-    for (const [key, value] of query) upstream.searchParams.set(key, value);
-    url = upstream.href;
-  }
+  const url = popnixRequestUrl(path, params);
   const timeout = AbortSignal.timeout(15_000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let response;
@@ -38,7 +48,7 @@ export async function fetchPopnix(path, params, signal) {
     }
     if (!response.ok) throw new PopnixError(`โหลดข้อมูล POPNIX ไม่สำเร็จ (HTTP ${response.status})`, response.status);
     if (!response.headers.get("Content-Type")?.toLowerCase().includes("application/json")) {
-      throw new Error("POPNIX ตอบกลับในรูปแบบที่ไม่ใช่ JSON");
+      throw new Error(`คำตอบจาก ${path} ไม่ใช่ JSON กรุณาตรวจเส้นทาง API`);
     }
     payload = await response.json();
   } catch (error) {

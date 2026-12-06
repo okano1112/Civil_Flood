@@ -3,7 +3,7 @@ import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip } from "react-lea
 import "leaflet/dist/leaflet.css";
 import { CAMPUS, MONITORING } from "@/config";
 import { OPENSTREETMAP, POPNIX_PAGES } from "@/data-sources";
-import { useMapLayer, useOverview } from "@/data/queries";
+import { useOverview, useRiver, useRoads } from "@/data/queries";
 import { formatDate, formatNumber, isNumber } from "@/lib/format";
 import { Attribution, DataNotice, PageHeading, Panel, QueryState, StationStatus, isStaleReading } from "@/components/Monitoring";
 
@@ -48,8 +48,11 @@ function StationMarker({ station, layer, query }) {
 export default function MapPage() {
   const [layer, setLayer] = useState("water");
   const overview = useOverview(layer === "water");
-  const layerQuery = useMapLayer(layer);
-  const query = layer === "water" ? overview : layerQuery;
+  const river = useRiver(layer === "river");
+  const roads = useRoads(layer === "roads");
+  let query = overview;
+  if (layer === "river") query = river;
+  if (layer === "roads") query = roads;
   const stations = (query.data?.value.stations ?? []).filter(({ lat, lng }) => lat !== null && lng !== null);
 
   return (

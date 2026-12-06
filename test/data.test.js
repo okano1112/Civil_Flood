@@ -117,13 +117,14 @@ test("เก็บค่าตรวจวัดเดิมพร้อมส�
   const client = new QueryClient();
   const options = {
     ...popnixQueryOptions({
-      path: "/api_overview.php",
+      path: "/overview",
       adapt: adaptOverview,
       hasMeasurements: ({ stations }) => stations.some((station) => station.waterLevel !== null),
     }),
     staleTime: 0,
     retry: false,
   };
+  assert.deepEqual(options.queryKey, ["popnix", "/api_overview.php?"]);
   const station = { id: 22, name: "ค.บางบัว", river: "คลองบางบัว", wl: -0.15, measured_at: measured };
 
   fetch.mock.mockImplementationOnce(async () => Response.json({ stations: [] }));
@@ -156,8 +157,8 @@ test("fetch ผ่าน origin เดียวกัน คำนึงถึ�
   fetch.mock.mockImplementationOnce(async () => new Response('{"stations":[]}', {
     headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=120", Age: "30", "X-Cache": "STALE" },
   }));
-  const result = await fetchPopnix("/api_overview.php", { w: 60 });
-  assert.equal(fetch.mock.calls[0].arguments[0], "/api/popnix/api_overview.php?w=60");
+  const result = await fetchPopnix("/overview", { w: 60 });
+  assert.equal(fetch.mock.calls[0].arguments[0], "/api/popnix/overview?w=60");
   assert.equal(result.refreshMs, 90_000);
   assert.equal(result.upstreamStale, true);
   assert.deepEqual(result.payload, { stations: [] });

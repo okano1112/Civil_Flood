@@ -5,19 +5,36 @@ export const POPNIX_PAGES = {
   chaoPhraya: "https://flood.pop.in.th/#river",
 };
 
-// path ใช้ในแอป ส่วน url คือที่อยู่ JSON ของต้นทาง
+// path ใช้หลัง /api/popnix บนเว็บ ส่วน url ใช้เชื่อมต่อ POPNIX
+// legacyPath รักษาลิงก์ API เดิมและใช้เป็นคีย์ของข้อมูลที่บันทึกไว้ในเบราว์เซอร์
 export const POPNIX_RELAY_PATH = "/api/popnix";
 export const POPNIX_API = {
-  overview: { path: "/api_overview.php", url: "https://flood.pop.in.th/api_overview.php" },
-  history: { path: "/api_history.php", url: "https://flood.pop.in.th/api_history.php" },
-  rain: { path: "/api_rain.php", url: "https://flood.pop.in.th/api_rain.php" },
-  river: { path: "/api_river.php", url: "https://flood.pop.in.th/api_river.php" },
-  roads: { path: "/api_roads.php", url: "https://flood.pop.in.th/api_roads.php" },
+  overview: {
+    path: "/overview",
+    legacyPath: "/api_overview.php",
+    url: "https://flood.pop.in.th/api_overview.php",
+  },
+  history: {
+    path: "/history",
+    legacyPath: "/api_history.php",
+    url: "https://flood.pop.in.th/api_history.php",
+  },
+  rain: {
+    path: "/rain",
+    legacyPath: "/api_rain.php",
+    url: "https://flood.pop.in.th/api_rain.php",
+  },
+  river: {
+    path: "/river",
+    legacyPath: "/api_river.php",
+    url: "https://flood.pop.in.th/api_river.php",
+  },
+  roads: {
+    path: "/roads",
+    legacyPath: "/api_roads.php",
+    url: "https://flood.pop.in.th/api_roads.php",
+  },
 };
-
-export const POPNIX_API_URL_BY_PATH = new Map(
-  Object.values(POPNIX_API).map(({ path, url }) => [path, url]),
-);
 
 export const BANGKOK_RAIN = {
   pageUrl: "https://weather.bangkok.go.th/Rain",
@@ -34,3 +51,10 @@ export const WINDY = {
   pageUrl: "https://www.windy.com/",
   embedUrl: "https://embed.windy.com/embed.html",
 };
+
+export function findPopnixEndpoint(path) {
+  for (const endpoint of Object.values(POPNIX_API)) {
+    if (endpoint.path === path || endpoint.legacyPath === path) return endpoint;
+  }
+  return undefined;
+}

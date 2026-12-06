@@ -2,14 +2,14 @@ import { ExternalLink } from "lucide-react";
 import { MONITORING } from "@/config";
 import { POPNIX_PAGES } from "@/data-sources";
 import { selectRiverStation } from "@/data/adapters";
-import { useMapLayer } from "@/data/queries";
+import { useRiver } from "@/data/queries";
 import { useSceneRain } from "@/data/sceneRain";
 import { useSceneClock } from "@/lib/useSceneClock";
 import { Attribution, DataNotice, PageHeading, Panel, QueryState } from "@/components/Monitoring";
 import { WaterwayScene } from "@/components/WaterwayScene";
 
 export function RiverPage() {
-  const query = useMapLayer("river");
+  const query = useRiver();
   const { river, name } = MONITORING.riverStation;
   const station = selectRiverStation(query.data?.value.stations);
   const now = useSceneClock();

@@ -12,6 +12,11 @@ export default function HistoryChart({ data }) {
 
   useEffect(() => {
     const node = container.current;
+    const theme = getComputedStyle(node);
+    const primary = theme.getPropertyValue("--primary").trim();
+    const pinkSoft = theme.getPropertyValue("--pink-soft").trim();
+    const muted = theme.getPropertyValue("--muted").trim();
+    const border = theme.getPropertyValue("--border").trim();
     const chart = init(node, null, { renderer: "svg", locale: "EN" });
     const series = [{
       name: data.aggregated ? "เฉลี่ย" : "ระดับน้ำ",
@@ -19,11 +24,11 @@ export default function HistoryChart({ data }) {
       data: data.points.map((point) => [point.at, point.waterLevel]),
       showSymbol: data.points.filter((point) => isNumber(point.waterLevel)).length === 1,
       connectNulls: false,
-      lineStyle: { width: 2.5, color: "#156ea9" },
-      itemStyle: { color: "#156ea9" },
-      areaStyle: { color: "#d4eaf8", opacity: 0.7, origin: "start" },
+      lineStyle: { width: 2.5, color: primary },
+      itemStyle: { color: primary },
+      areaStyle: { color: pinkSoft, opacity: 0.7, origin: "start" },
     }];
-    for (const [field, name, color] of [["min", "ต่ำสุด", "#528997"], ["max", "สูงสุด", "#aa2864"]]) {
+    for (const [field, name, color] of [["min", "ต่ำสุด", "#286674"], ["max", "สูงสุด", "#675365"]]) {
       if (!data.aggregated || !data.points.some((point) => isNumber(point[field]))) continue;
       series.push({
         name, type: "line", data: data.points.map((point) => [point.at, point[field]]),
@@ -34,7 +39,7 @@ export default function HistoryChart({ data }) {
     chart.setOption({
       animation: false,
       aria: { enabled: true },
-      textStyle: { fontFamily: "Noto Sans Thai Variable, sans-serif", color: "#40556a" },
+      textStyle: { fontFamily: "Noto Sans Thai Variable, sans-serif", color: muted },
       grid: { left: 56, right: 23, top: data.aggregated ? 52 : 29, bottom: 36 },
       legend: data.aggregated ? { top: 5 } : undefined,
       tooltip: {
@@ -49,11 +54,11 @@ export default function HistoryChart({ data }) {
       },
       xAxis: {
         type: "time", axisLabel: { hideOverlap: true, formatter: (value) => formatChartTime(value, data.hours) },
-        axisLine: { lineStyle: { color: "#c8d6e0" } },
+        axisLine: { lineStyle: { color: border } },
       },
       yAxis: {
         type: "value", scale: true, name: "ม.รทก.", splitNumber: 4,
-        splitLine: { lineStyle: { color: "#ebf0f4" } },
+        splitLine: { lineStyle: { color: border } },
         axisLabel: { formatter: (value) => formatNumber(value, 2) },
       },
       series,

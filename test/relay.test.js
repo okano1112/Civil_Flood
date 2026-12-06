@@ -23,9 +23,9 @@ async function run(relay, path, method = "GET") {
 test("ตัวกลางรับเฉพาะ GET และพารามิเตอร์ที่เว็บไซต์ใช้", async () => {
   const relay = createPopnixRelay({ request: () => assert.fail("invalid inputs must not reach POPNIX") });
   assert.deepEqual(await run(relay, "/history"), { next: true });
-  assert.equal((await run(relay, prefix + "api_rain.php", "POST")).status, 405);
+  assert.equal((await run(relay, prefix + "rain", "POST")).status, 405);
   assert.equal((await run(relay, prefix + "api_unknown.php")).status, 404);
-  assert.equal((await run(relay, prefix + "api_history.php?id=22&h=7")).status, 400);
+  assert.equal((await run(relay, prefix + "history?id=22&h=7")).status, 400);
   assert.equal((await run(relay, prefix + "api_history.php?id=22&id=23")).status, 400);
   assert.equal((await run(relay, prefix + "api_rain.php?at=yesterday")).status, 400);
 });
@@ -43,7 +43,7 @@ test("รวมคำขอพร้อมกันและใช้แคช�
     now: () => now,
   });
   const [first, second] = await Promise.all([
-    run(relay, prefix + "api_history.php?id=22"),
+    run(relay, prefix + "history?id=22"),
     run(relay, prefix + "api_history.php?h=24&id=22"),
   ]);
   assert.deepEqual(first, second);

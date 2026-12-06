@@ -1,27 +1,41 @@
 import { REFRESH_MS } from "../src/config.js";
-import { POPNIX_API, POPNIX_API_URL_BY_PATH, POPNIX_RELAY_PATH } from "../src/data-sources.js";
+import { findPopnixEndpoint, POPNIX_API, POPNIX_RELAY_PATH } from "../src/data-sources.js";
 import { maxAgeSeconds, retryAfterMs } from "../src/data/http.js";
 
-const WINDOW_VALUES = new Set(["30", "60", "180", "360", "1440"]);
-const HISTORY_VALUES = new Set(["24", "72", "168", "720"]);
+const WINDOW_VALUES = ["30", "60", "180", "360", "1440"];
+const HISTORY_VALUES = ["24", "72", "168", "720"];
 const STATION_ID = /^[1-9]\d{0,8}$/;
-const QUERY_RULES = new Map([
-  [POPNIX_API.overview.path, { w: { validate: (value) => WINDOW_VALUES.has(value), default: "60" } }],
-  [POPNIX_API.history.path, {
-    id: { validate: (value) => STATION_ID.test(value) },
-    h: { validate: (value) => HISTORY_VALUES.has(value), default: "24" },
-  }],
-]);
 
-function upstreamUrl(sourceUrl, query, rules) {
-  if ([...query.keys()].some((key) => !Object.hasOwn(rules, key))) return null;
-  const url = new URL(sourceUrl);
-  for (const [key, rule] of Object.entries(rules)) {
-    const requested = query.getAll(key);
-    const value = requested[0] ?? rule.default;
-    if (requested.length > 1 || value === undefined || !rule.validate(value)) return null;
-    url.searchParams.set(key, value);
+function hasInvalidParameters(query, allowedKeys) {
+  for (const key of query.keys()) {
+    if (!allowedKeys.includes(key) || query.getAll(key).length > 1) return true;
   }
+  return false;
+}
+
+function buildUpstreamUrl(endpoint, query) {
+  const url = new URL(endpoint.url);
+
+  if (endpoint.path === POPNIX_API.overview.path) {
+    const minutes = query.get("w") ?? "60";
+    if (hasInvalidParameters(query, ["w"]) || !WINDOW_VALUES.includes(minutes)) return null;
+    url.searchParams.set("w", minutes);
+    return url;
+  }
+
+  if (endpoint.path === POPNIX_API.history.path) {
+    const id = query.get("id");
+    const hours = query.get("h") ?? "24";
+    if (hasInvalidParameters(query, ["id", "h"]) || id === null || !STATION_ID.test(id) || !HISTORY_VALUES.includes(hours)) {
+      return null;
+    }
+    url.searchParams.set("id", id);
+    url.searchParams.set("h", hours);
+    return url;
+  }
+
+  // แม่น้ำ ฝน และถนนไม่มีพารามิเตอร์
+  if (query.size > 0) return null;
   return url;
 }
 
@@ -82,7 +96,12 @@ export function createPopnixRelay({ request = fetch, now = Date.now } = {}) {
     const expiresAt = status === 200 && sharedCacheAllowed
       ? receivedAt + Math.max(0, maxAge - age) * 1000 : receivedAt;
 
-    return { status, headers, body, expiresAt, receivedAt };
+    const entry = { status, headers, body, expiresAt, receivedAt };
+    if (entry.expiresAt > now()) {
+      if (cache.size >= 64) cache.delete(cache.keys().next().value);
+      cache.set(url.href, entry);
+    }
+    return entry;
   }
 
   return async function relay(incoming, outgoing, next) {
@@ -94,10 +113,10 @@ export function createPopnixRelay({ request = fetch, now = Date.now } = {}) {
     }
 
     const path = url.pathname.slice(POPNIX_RELAY_PATH.length);
-    const sourceUrl = POPNIX_API_URL_BY_PATH.get(path);
-    if (!sourceUrl) return sendError(outgoing, 404, "Unknown POPNIX endpoint");
+    const endpoint = findPopnixEndpoint(path);
+    if (!endpoint) return sendError(outgoing, 404, "Unknown POPNIX endpoint");
 
-    const upstream = upstreamUrl(sourceUrl, url.searchParams, QUERY_RULES.get(path) ?? {});
+    const upstream = buildUpstreamUrl(endpoint, url.searchParams);
     if (!upstream) return sendError(outgoing, 400, "Invalid POPNIX parameters");
 
     const key = upstream.href;
@@ -114,17 +133,13 @@ export function createPopnixRelay({ request = fetch, now = Date.now } = {}) {
 
     try {
       if (!entry) {
-        if (!inFlight.has(key)) {
-          const pending = requestUpstream(upstream).then((result) => {
-            if (result.expiresAt > now()) {
-              if (cache.size >= 64) cache.delete(cache.keys().next().value);
-              cache.set(key, result);
-            }
-            return result;
-          }).finally(() => inFlight.delete(key));
+        // ให้คำขอพร้อมกันใช้ผลลัพธ์จาก Promise เดียวกัน
+        let pending = inFlight.get(key);
+        if (!pending) {
+          pending = requestUpstream(upstream).finally(() => inFlight.delete(key));
           inFlight.set(key, pending);
         }
-        entry = await inFlight.get(key);
+        entry = await pending;
       }
 
       const age = Number(entry.headers.Age) + Math.max(0, Math.floor((now() - entry.receivedAt) / 1000));

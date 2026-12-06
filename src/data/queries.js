@@ -1,29 +1,39 @@
 import { useQuery } from "@tanstack/react-query";
 import { MONITORING, REFRESH_MS } from "../config.js";
-import { POPNIX_API } from "../data-sources.js";
+import { findPopnixEndpoint, POPNIX_API } from "../data-sources.js";
 import { adaptHistory, adaptOverview, adaptRain, adaptRiver, adaptRoads } from "./adapters.js";
 import { readLastKnown, storeLastKnown } from "./cache.js";
 import { fetchPopnix, shouldRetry } from "./popnix.js";
 
 export function popnixQueryOptions({ path, params = {}, adapt, enabled = true, hasMeasurements }) {
-  const cacheKey = path + "?" + new URLSearchParams(params);
+  // ใช้คีย์เดิมเพื่อให้ยังอ่านข้อมูลที่บันทึกก่อนเปลี่ยน URL ได้
+  const cachePath = findPopnixEndpoint(path)?.legacyPath ?? path;
+  const cacheKey = cachePath + "?" + new URLSearchParams(params);
+  const queryKey = ["popnix", cacheKey];
+
+  async function loadReading({ signal, client }) {
+    const { payload, canPersist, ...metadata } = await fetchPopnix(path, params, signal);
+    if (!canPersist) storeLastKnown(cacheKey, undefined, false);
+
+    const value = adapt(payload);
+    const record = { ...metadata, value };
+    if (hasMeasurements(value)) {
+      if (canPersist) storeLastKnown(cacheKey, record, true);
+      return record;
+    }
+
+    // หากต้นทางส่งชุดว่าง ให้ใช้ค่าล่าสุดที่เคยวัดและขึ้นป้ายข้อมูลเก่า
+    let lastKnown = client.getQueryData(queryKey);
+    if (!lastKnown || !hasMeasurements(lastKnown.value)) {
+      lastKnown = readLastKnown(cacheKey);
+    }
+    if (!lastKnown) return record;
+    return { ...lastKnown, refreshMs: metadata.refreshMs, restored: true };
+  }
+
   return {
-    queryKey: ["popnix", cacheKey],
-    queryFn: async ({ signal, client, queryKey }) => {
-      const { payload, canPersist, ...metadata } = await fetchPopnix(path, params, signal);
-      if (!canPersist) storeLastKnown(cacheKey, undefined, false);
-      const value = adapt(payload);
-      const record = { ...metadata, value };
-
-      if (hasMeasurements(value)) {
-        if (canPersist) storeLastKnown(cacheKey, record, true);
-        return record;
-      }
-
-      const previous = client.getQueryData(queryKey);
-      const lastKnown = previous && hasMeasurements(previous.value) ? previous : readLastKnown(cacheKey);
-      return lastKnown ? { ...lastKnown, refreshMs: metadata.refreshMs, restored: true } : record;
-    },
+    queryKey,
+    queryFn: loadReading,
     enabled,
     initialData: enabled ? () => readLastKnown(cacheKey) : undefined,
     initialDataUpdatedAt: 0,
@@ -40,12 +50,12 @@ export function popnixQueryOptions({ path, params = {}, adapt, enabled = true, h
 function usePopnixQuery(options) {
   const queryOptions = popnixQueryOptions(options);
   const result = useQuery(queryOptions);
-  const { hasMeasurements } = options;
-  if (result.isError && (!result.data || !hasMeasurements(result.data.value))) {
-    const lastKnown = readLastKnown(queryOptions.queryKey[1]);
-    if (lastKnown) return { ...result, data: lastKnown };
-  }
-  return result;
+  if (!result.isError) return result;
+  if (result.data && options.hasMeasurements(result.data.value)) return result;
+
+  const lastKnown = readLastKnown(queryOptions.queryKey[1]);
+  if (!lastKnown) return result;
+  return { ...result, data: lastKnown };
 }
 
 export function useOverview(enabled = true) {
@@ -77,12 +87,20 @@ export function useRain(enabled = true) {
   });
 }
 
-export function useMapLayer(layer) {
-  const river = layer === "river";
+export function useRiver(enabled = true) {
   return usePopnixQuery({
-    path: river ? POPNIX_API.river.path : POPNIX_API.roads.path,
-    adapt: river ? adaptRiver : adaptRoads,
-    enabled: river || layer === "roads",
-    hasMeasurements: ({ stations }) => stations.some((station) => (river ? station.waterLevel : station.depth) !== null),
+    path: POPNIX_API.river.path,
+    adapt: adaptRiver,
+    enabled,
+    hasMeasurements: ({ stations }) => stations.some((station) => station.waterLevel !== null),
+  });
+}
+
+export function useRoads(enabled = true) {
+  return usePopnixQuery({
+    path: POPNIX_API.roads.path,
+    adapt: adaptRoads,
+    enabled,
+    hasMeasurements: ({ stations }) => stations.some((station) => station.depth !== null),
   });
 }

@@ -1,11 +1,10 @@
 .waterway-scene {
   margin: 0;
   padding: clamp(0.75rem, 2.5vw, 1.6rem);
-  color: #e9f2f7;
-  background: #101f2d;
-  border: 1px solid #294052;
-  border-radius: calc(var(--radius) + 0.25rem);
-  box-shadow: 0 10px 26px #18334622;
+  color: var(--card-foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .waterway-heading {
@@ -18,19 +17,19 @@
 }
 
 .waterway-heading h2 { font-size: clamp(1.1rem, 2vw, 1.5rem); font-weight: 740; }
-.waterway-date { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.25rem; color: #b4c8d7; font-size: 0.875rem; }
-.waterway-reading { color: #cbdce8; font-size: 0.9rem; text-align: end; }
-.waterway-reading strong { color: #ecf6fc; }
+.waterway-date { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.25rem; color: var(--muted); font-size: 0.875rem; }
+.waterway-reading { color: var(--muted); font-size: 0.9rem; text-align: end; }
+.waterway-reading strong { color: var(--foreground); }
 .waterway-reading .waterway-value {
   margin-right: 0.2rem;
-  color: #83e3ef;
+  color: var(--primary);
   font-size: clamp(1.85rem, 4vw, 3rem);
   font-weight: 780;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: -0.035em;
 }
-.waterway-missing, .waterway-outage { color: #ffddab; }
+.waterway-missing, .waterway-outage { color: #754508; }
 
 .waterway-drawing {
   display: block;
@@ -99,32 +98,31 @@
 @keyframes waterway-current { to { transform: translateX(var(--current-travel)); } }
 
 .waterway-caption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.8rem 1rem; margin-top: 0.85rem; }
-.waterway-caption p { color: #b4c8d7; font-size: 0.83rem; line-height: 1.5; }
-.waterway-rain-reading a { color: #9bedfa; text-decoration: underline; text-underline-offset: 0.16em; }
+.waterway-caption p { color: var(--muted); font-size: 0.875rem; line-height: 1.5; }
+.waterway-rain-reading a { color: var(--primary); text-decoration: underline; text-underline-offset: 0.16em; }
 .waterway-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin-bottom: 0.2rem; font-size: 0.875rem; }
 .waterway-legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
-.waterway-legend i { width: 1rem; border-top: 2px solid #9bedfa; }
-.waterway-legend .waterway-bank-mark { border-top: 2px dashed #ffddab; }
+.waterway-legend i { width: 1rem; border-top: 2px solid #176b89; }
+.waterway-legend .waterway-bank-mark { border-top: 2px dashed #85550b; }
 .waterway-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.8rem; }
-.waterway-live-state { display: inline-flex; align-items: center; gap: 0.35rem; color: #c2d7e4; font-size: 0.875rem; }
+.waterway-live-state { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--muted); font-size: 0.875rem; }
 .waterway-controls button {
   display: inline-flex;
   gap: 0.34rem;
   align-items: center;
   min-height: 44px;
   padding: 0.32rem 0.65rem;
-  color: #e7f0f6;
-  background: #1a3346;
-  border: 1px solid #3c5769;
-  border-radius: 0.52rem;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--control-border);
+  border-radius: 0.5rem;
   font-size: 0.85rem;
   font-weight: 650;
   white-space: nowrap;
 }
-.waterway-controls button:hover { background: #28485e; }
-.waterway-controls button:focus-visible { outline-color: #83e3ef; }
+.waterway-controls button:hover { background: var(--pink-soft); border-color: var(--primary); }
 
-.waterway-profile-details summary { cursor: pointer; font-weight: 750; }
+.waterway-profile-details summary { min-height: 2.75rem; padding-block: 0.55rem; cursor: pointer; font-weight: 750; }
 .waterway-profile-details[open] summary { margin-bottom: 1rem; }
 .waterway-profile-details .small-text { margin-top: 0.7rem; }
 

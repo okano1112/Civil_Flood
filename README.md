@@ -22,6 +22,20 @@ npm start
 
 `npm start` ให้บริการไฟล์ใน `dist/` และทางเชื่อมข้อมูลระดับน้ำและฝนที่ [http://127.0.0.1:4173](http://127.0.0.1:4173) ตั้ง `HOST` และ `PORT` ตามเครือข่ายของเครื่องที่ใช้รันได้ ส่วน `npm run preview` ใช้ตรวจ build ภายในเครื่อง
 
+## ขึ้น Vercel
+
+ใช้โปรเจกต์ Vercel ที่เชื่อมกับ repo นี้และเลือกโฟลเดอร์รากของ repo เป็น Root Directory ไฟล์ [vercel.json](vercel.json) ตั้ง Framework เป็น Vite, build ด้วย `npm run build` และใช้โฟลเดอร์ `dist` ไฟล์ใน [api](api) เปิดเส้นทาง API บนโดเมนเดียวกับหน้าเว็บ เช่น `/api/popnix/river` และ `/api/weather/rain?site=river` [เอกสาร Vite บน Vercel](https://vercel.com/docs/frameworks/frontend/vite)
+
+ข้อมูลระดับน้ำและฝนใช้ได้โดยไม่ต้องใส่ API key หากเคยตั้ง `VITE_POPNIX_API_MODE=direct` ใน Vercel ให้เปลี่ยนเป็น `relay` หรือลบค่านั้นแล้ว deploy ใหม่ จาก Preview ให้เปิด `/water` และ `/river` โดยตรง แล้วเช็กว่า API ตอบ `200` แบบ JSON ตามตัวอย่างด้านล่าง ส่วน `LINE_*` ตั้งเฉพาะเมื่อเปิดใช้ LINE
+
+| URL บนโดเมนเดียวกับเว็บ | ค่าที่ควรเจอใน JSON |
+| --- | --- |
+| `/api/popnix/overview?w=60` | `stations` มีคลองบางบัว รหัส `22` |
+| `/api/popnix/history?id=22&h=24` | `id` เป็น `22`, `hours` เป็น `24` และมี `points` |
+| `/api/popnix/river` | `stations` มีปากคลองตลาด รหัส `bma:76` |
+| `/api/popnix/rain` และ `/api/popnix/roads` | รายการ `stations` หรือ `roads` ตามเส้นทาง |
+| `/api/weather/rain?site=canal` | `observation` มีค่า `measuredAt` และ `mm` เมื่อสถานีรายงาน หรือเป็น `null` เมื่อไม่มีค่าที่ใช้ได้ |
+
 ## หน้าการใช้งาน
 
 | เส้นทาง | เนื้อหา |
@@ -36,6 +50,19 @@ npm start
 | `/simulation` | ภาพตัดขวางคลองพร้อมแถบเลื่อนระดับน้ำและเซ็นเซอร์ SPU จำลอง |
 
 จอขนาดใหญ่ใช้แถบนำทางด้านซ้าย จอขนาดเล็กใช้ปุ่ม ☰ เปิดเมนู
+
+## จุดเริ่มอ่านและ Debug
+
+| สิ่งที่จะแก้หรือเช็ก | เปิดไฟล์ |
+| --- | --- |
+| เมนูและเส้นทางหน้าเว็บ | [Layout.jsx](src/components/Layout.jsx) และ [main.jsx](src/main.jsx) |
+| หน้าภาพรวม คลอง แม่น้ำ และย้อนหลัง | [OverviewPage.jsx](src/pages/OverviewPage.jsx), [WaterPage.jsx](src/pages/WaterPage.jsx), [RiverPage.jsx](src/pages/RiverPage.jsx) และ [HistoryPage.jsx](src/pages/HistoryPage.jsx) |
+| สีหลักและป้าย SPU บนตึก | ตัวแปรสีด้านบนของ [index.css](src/index.css) และป้ายใน [WaterwayBackdrop.jsx](src/components/WaterwayBackdrop.jsx) [แหล่งไฟล์โลโก้ SPU](https://www.spu.ac.th/media/logo-spu/) |
+| URL ต้นทางและรหัสสถานี | [data-sources.js](src/data-sources.js) และ [config.js](src/config.js) |
+
+เวลาตามข้อมูล ให้เริ่มที่หน้าที่มีปัญหา เช่น `/river` เรียก `useRiver()` ใน [queries.js](src/data/queries.js) แล้ว [popnix.js ฝั่งหน้าเว็บ](src/data/popnix.js) เรียก `/api/popnix/river` จากนั้น [popnix.js ฝั่งเซิร์ฟเวอร์](server/popnix.js) ส่งคำขอต่อไปที่ POPNIX และ [adapters.js](src/data/adapters.js) แปลงฟิลด์อย่าง `wl` ให้เป็น `waterLevel` ก่อนแสดงผล
+
+เปิด DevTools แท็บ Network แล้วกรอง `api/` เพื่อดู URL, สถานะ และ Response ถ้าได้ HTML ให้ตรวจการตั้งค่าเส้นทางบนโฮสต์ ถ้าได้ JSON แต่หน้าไม่มีข้อมูล ให้เช็กรหัสสถานี เวลา `measured_at` และค่าที่แปลงใน `adapters.js`
 
 ## การตั้งค่า
 
@@ -57,7 +84,7 @@ npm start
 - [src/config.js](src/config.js) กำหนดสถานีหลัก รหัสและชื่อคลองที่จะติดตาม พิกัดอ้างอิง SPU ระยะรีเฟรช และจำนวนสถานีฝนที่แสดง
 - คัดลอก [.env.example](.env.example) เป็น `.env.local` แล้วกำหนด `VITE_ENABLE_WINDY=false` หากต้องการปิด iframe จากนั้นเริ่ม Vite ใหม่หรือ build ใหม่
 - [src/data](src/data) ตรวจโครงสร้างข้อมูล จัดการค่าล่าสุดที่เคยได้รับ และใช้ TanStack Query ตรวจข้อมูลทุก 60 วินาทีหรือตามอายุแคชที่ต้นทางส่งมา
-- [server/popnix.js](server/popnix.js) รับคำขอ GET ที่ `/api/popnix/` จากหน้าเว็บ รวมคำขอที่ซ้ำกัน และแคชตาม `Cache-Control` ของ POPNIX การใช้งานแบบโฮสต์ static ต้องจัดเส้นทางนี้ไปยังเซิร์ฟเวอร์ หรือใช้ `VITE_POPNIX_API_MODE=direct` ก่อน build เมื่อ POPNIX อนุญาต CORS สำหรับ origin ของเว็บ
+- [server/popnix.js](server/popnix.js) รับคำขอ GET ที่ `/api/popnix/` จากหน้าเว็บ รวมคำขอที่ซ้ำกัน และแคชตาม `Cache-Control` ของ POPNIX หน้าเว็บใช้เส้นทางแบบไม่มี `.php` เช่น `/api/popnix/river` ถ้าโฮสต์เฉพาะไฟล์ static ให้ส่งต่อเส้นทางเหล่านี้ไปยังเซิร์ฟเวอร์ของแอป
 - [server/sceneRain.js](server/sceneRain.js) ให้บริการ `/api/weather/rain?site=canal` และ `?site=river` ผ่านเซิร์ฟเวอร์เดียวกับหน้าเว็บ ใช้ข้อมูลวัดฝน 5 นาทีของสำนักการระบายน้ำ กทม. เมื่อโฮสต์ไฟล์แบบ static ให้ส่งเส้นทาง `/api/weather/rain` มาที่เซิร์ฟเวอร์นี้ด้วย
 
 ## ส่งแจ้งเตือนเข้า LINE
@@ -91,8 +118,8 @@ npm start
 
 ## ข้อจำกัดที่พบ
 
-POPNIX ส่งข้อมูล JSON แต่ response ที่ตรวจวันที่ 3 ธันวาคม 2569 ไม่มี `Access-Control-Allow-Origin` เว็บจึงเรียกผ่านเซิร์ฟเวอร์บน origin เดียวกับตัวเว็บเป็นค่าเริ่มต้น เมื่อ POPNIX ขัดข้อง ระบบจะแสดงข้อมูลจริงล่าสุดที่เคยโหลดพร้อมป้าย **ข้อมูลเก่า** หากยังไม่มีข้อมูลที่เคยโหลด ระบบจะแสดง **ไม่มีข้อมูลให้แสดง**
+POPNIX ส่งข้อมูล JSON แต่ผลตรวจวันที่ 6 ธันวาคม 2569 ไม่พบ `Access-Control-Allow-Origin` สำหรับโดเมน Vercel ของแอป เว็บจึงเรียกผ่านเซิร์ฟเวอร์บน origin เดียวกัน เมื่อ POPNIX ขัดข้อง ระบบจะแสดงข้อมูลจริงล่าสุดที่เคยโหลดพร้อมป้าย **ข้อมูลเก่า** หากยังไม่มีข้อมูลที่เคยโหลด ระบบจะแสดง **ไม่มีข้อมูลให้แสดง**
 
 หน้าจำลองใช้งานได้โดยอิสระ ค่าระดับน้ำในฉากใช้เซนติเมตรสัมพัทธ์กับขอบคลองสมมติ 0 ซม. ความลึกเซ็นเซอร์ SPU จำลองปรับได้อีกชุดหนึ่ง ผลการสาธิตอธิบายเงื่อนไขที่ระดับน้ำสูงกว่าขอบคลอง การประมาณความลึก แนวไหล และเวลาที่น้ำถึงพื้นที่จริงยังต้องใช้ข้อมูลสำรวจ
 
-ดู [แหล่งข้อมูลและเงื่อนไขการใช้งาน](docs/data-sources.md), [บันทึกการศึกษาแผนภาพระดับน้ำ](docs/water-profile-reference.md) และ [ความคืบหน้าโครงการ](docs/progress.md)
+ดู [ผลตรวจและแผนเปรียบเทียบ API กทม. กับ POPNIX](docs/api-comparison.md), [แหล่งข้อมูลและเงื่อนไขการใช้งาน](docs/data-sources.md), [บันทึกการศึกษาแผนภาพระดับน้ำ](docs/water-profile-reference.md) และ [ความคืบหน้าโครงการ](docs/progress.md)
