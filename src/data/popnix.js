@@ -1,5 +1,5 @@
 import { REFRESH_MS } from "../config.js";
-import { POPNIX_API_URL_BY_PATH, POPNIX_RELAY_PATH } from "../data-sources.js";
+import { POPNIX_API_URL_BY_PATH, POPNIX_RELAY_PATH, POPNIX_RELAY_ROUTE_BY_PATH } from "../data-sources.js";
 import { maxAgeSeconds, retryAfterMs } from "./http.js";
 
 class PopnixError extends Error {
@@ -18,7 +18,7 @@ export async function fetchPopnix(path, params, signal) {
   }
 
   const query = new URLSearchParams(params);
-  let url = POPNIX_RELAY_PATH + path + (query.size ? `?${query}` : "");
+  let url = POPNIX_RELAY_PATH + "/" + POPNIX_RELAY_ROUTE_BY_PATH.get(path) + (query.size ? `?${query}` : "");
   if (import.meta.env?.VITE_POPNIX_API_MODE === "direct") {
     const upstream = new URL(POPNIX_API_URL_BY_PATH.get(path));
     for (const [key, value] of query) upstream.searchParams.set(key, value);

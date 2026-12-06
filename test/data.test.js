@@ -157,7 +157,7 @@ test("fetch ผ่าน origin เดียวกัน คำนึงถึ�
     headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=120", Age: "30", "X-Cache": "STALE" },
   }));
   const result = await fetchPopnix("/api_overview.php", { w: 60 });
-  assert.equal(fetch.mock.calls[0].arguments[0], "/api/popnix/api_overview.php?w=60");
+  assert.equal(fetch.mock.calls[0].arguments[0], "/api/popnix/overview?w=60");
   assert.equal(result.refreshMs, 90_000);
   assert.equal(result.upstreamStale, true);
   assert.deepEqual(result.payload, { stations: [] });

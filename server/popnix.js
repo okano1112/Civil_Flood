@@ -1,5 +1,5 @@
 import { REFRESH_MS } from "../src/config.js";
-import { POPNIX_API, POPNIX_API_URL_BY_PATH, POPNIX_RELAY_PATH } from "../src/data-sources.js";
+import { POPNIX_API, POPNIX_API_URL_BY_PATH, POPNIX_PATH_BY_RELAY_ROUTE, POPNIX_RELAY_PATH } from "../src/data-sources.js";
 import { maxAgeSeconds, retryAfterMs } from "../src/data/http.js";
 
 const WINDOW_VALUES = new Set(["30", "60", "180", "360", "1440"]);
@@ -93,7 +93,8 @@ export function createPopnixRelay({ request = fetch, now = Date.now } = {}) {
       return sendError(outgoing, 405, "Method not allowed", { Allow: "GET" });
     }
 
-    const path = url.pathname.slice(POPNIX_RELAY_PATH.length);
+    const route = url.pathname.slice(POPNIX_RELAY_PATH.length + 1);
+    const path = POPNIX_PATH_BY_RELAY_ROUTE.get(route) ?? "/" + route;
     const sourceUrl = POPNIX_API_URL_BY_PATH.get(path);
     if (!sourceUrl) return sendError(outgoing, 404, "Unknown POPNIX endpoint");
 

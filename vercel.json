@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "rewrites": [
+    {
+      "source": "/api/popnix/:endpoint",
+      "destination": "/api/water-data?__popnix=:endpoint"
+    },
+    {
+      "source": "/:page(water|river|map|history|rainfall|wind|simulation)",
+      "destination": "/index.html"
+    }
+  ]
+}

@@ -60,6 +60,14 @@ npm start
 - [server/popnix.js](server/popnix.js) รับคำขอ GET ที่ `/api/popnix/` จากหน้าเว็บ รวมคำขอที่ซ้ำกัน และแคชตาม `Cache-Control` ของ POPNIX การใช้งานแบบโฮสต์ static ต้องจัดเส้นทางนี้ไปยังเซิร์ฟเวอร์ หรือใช้ `VITE_POPNIX_API_MODE=direct` ก่อน build เมื่อ POPNIX อนุญาต CORS สำหรับ origin ของเว็บ
 - [server/sceneRain.js](server/sceneRain.js) ให้บริการ `/api/weather/rain?site=canal` และ `?site=river` ผ่านเซิร์ฟเวอร์เดียวกับหน้าเว็บ ใช้ข้อมูลวัดฝน 5 นาทีของสำนักการระบายน้ำ กทม. เมื่อโฮสต์ไฟล์แบบ static ให้ส่งเส้นทาง `/api/weather/rain` มาที่เซิร์ฟเวอร์นี้ด้วย
 
+## Deploy บน Vercel
+
+ใช้ Framework Preset: Vite และ Root Directory เป็นรากของ repo คงค่า build ตามปกติ (`npm run build`, output `dist`) ไม่ต้องรัน `npm start` บน Vercel
+
+หลัง Deploy เปิด `/water` ตรงจากแท็บใหม่ แล้วตรวจว่า `/api/popnix/history?id=22&h=24` และ `/api/weather/rain?site=canal` ตอบ JSON (HTTP 200 เมื่อดึงข้อมูลสำเร็จ) โดย URL ฝั่งเว็บไม่ใช้ .php แต่ตัวกลางยังเรียก API ต้นทางเดิม สถานะผิดพลาดจากต้นทางไม่ถูกแปลงเป็น 200 และผลฝนอาจเป็น `{"observation":null}` เมื่อไม่มีข้อมูลที่ใช้ได้
+
+การตั้งค่านี้เปิดเฉพาะ API อ่านข้อมูลน้ำและฝน ไม่ได้เปิด API ส่ง LINE บน Vercel
+
 ## ส่งแจ้งเตือนเข้า LINE
 
 `POST /api/alerts/line` รับข้อความ JSON จากระบบที่เรียก API แล้วส่งเข้าแชต LINE ของผู้รับที่ตั้งไว้หนึ่งราย รองรับ `npm run dev`, `npm run preview` และ `npm start` ระบบตรวจระดับน้ำหรือแหล่งแจ้งเตือนอื่นสามารถเรียก API นี้เมื่อมีเหตุที่ต้องการส่งข้อความ

@@ -19,6 +19,14 @@ export const POPNIX_API_URL_BY_PATH = new Map(
   Object.values(POPNIX_API).map(({ path, url }) => [path, url]),
 );
 
+export const POPNIX_RELAY_ROUTE_BY_PATH = new Map(
+  Object.entries(POPNIX_API).map(([route, { path }]) => [path, route]),
+);
+
+export const POPNIX_PATH_BY_RELAY_ROUTE = new Map(
+  [...POPNIX_RELAY_ROUTE_BY_PATH].map(([path, route]) => [route, path]),
+);
+
 export const BANGKOK_RAIN = {
   pageUrl: "https://weather.bangkok.go.th/Rain",
   apiUrl: "https://weather.bangkok.go.th/rain/PageMap/GetDataForUpdate",
