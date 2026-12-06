@@ -39,7 +39,8 @@ export async function fetchPopnix(path, params, signal) {
   let response;
   let payload;
   try {
-    response = await fetch(url, { signal: requestSignal, credentials: "omit" });
+    // Vercel ใช้คุกกี้เซสชันตรวจคำขอ API บนโดเมนเดียวกับเว็บ
+    response = await fetch(url, { signal: requestSignal, credentials: "same-origin" });
     if (response.status === 429) {
       const now = Date.now();
       const retryAt = now + Math.max(REFRESH_MS, retryAfterMs(response.headers.get("Retry-After"), now));

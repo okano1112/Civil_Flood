@@ -28,6 +28,8 @@ npm start
 
 ข้อมูลระดับน้ำและฝนใช้ได้โดยไม่ต้องใส่ API key หากเคยตั้ง `VITE_POPNIX_API_MODE=direct` ใน Vercel ให้เปลี่ยนเป็น `relay` หรือลบค่านั้นแล้ว deploy ใหม่ จาก Preview ให้เปิด `/water` และ `/river` โดยตรง แล้วเช็กว่า API ตอบ `200` แบบ JSON ตามตัวอย่างด้านล่าง ส่วน `LINE_*` ตั้งเฉพาะเมื่อเปิดใช้ LINE
 
+หากหน้าเว็บขึ้น HTTP 403 ให้ดูคำขอ `/api/popnix/` ในแท็บ Network ของเบราว์เซอร์ หากเห็น `x-vercel-mitigated: challenge` ให้ตรวจจากเบราว์เซอร์ที่เปิดหน้าเว็บและผ่านการตรวจของ Vercel แล้ว คำขอข้อมูลใช้ `credentials: "same-origin"` เพื่อส่งคุกกี้เซสชันไปยัง API ของเว็บ [การตรวจคำขอ API ของ Vercel](https://vercel.com/docs/vercel-firewall/firewall-concepts#challenge-subrequests-and-apis)
+
 | URL บนโดเมนเดียวกับเว็บ | ค่าที่ควรเจอใน JSON |
 | --- | --- |
 | `/api/popnix/overview?w=60` | `stations` มีคลองบางบัว รหัส `22` |

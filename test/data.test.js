@@ -159,6 +159,7 @@ test("fetch ผ่าน origin เดียวกัน คำนึงถึ�
   }));
   const result = await fetchPopnix("/overview", { w: 60 });
   assert.equal(fetch.mock.calls[0].arguments[0], "/api/popnix/overview?w=60");
+  assert.equal(fetch.mock.calls[0].arguments[1].credentials, "same-origin");
   assert.equal(result.refreshMs, 90_000);
   assert.equal(result.upstreamStale, true);
   assert.deepEqual(result.payload, { stations: [] });
