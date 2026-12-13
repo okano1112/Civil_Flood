@@ -18,14 +18,14 @@
 | ตัวแปร | ค่าเริ่มต้น | การใช้งาน |
 | --- | --- | --- |
 | `LINE_CHANNEL_ACCESS_TOKEN` | ว่าง | Token ของ channel ที่ใช้ส่งจริง |
-| `LINE_DELIVERY_MODE` | `push` | ตั้ง `broadcast` เพื่อให้ระบบอัตโนมัติส่งถึงเพื่อนของ OA |
+| `LINE_DELIVERY_MODE` | `push` | ตั้ง `broadcast` เพื่อให้ระบบอัตโนมัติและ manual API ส่งถึงเพื่อนของ OA |
 | `LINE_TARGET_ID` | ว่าง | ผู้รับ Push หนึ่งรายการ ใช้กับ manual API และเป็นตัวสำรองสำหรับผู้รับการ์ดทดสอบ |
 | `LINE_ALERT_API_KEY` | ว่าง | Bearer key สำหรับเส้นทาง LINE ทั้งสอง ใช้คีย์คนละตัวกับ Channel access token |
 | `LINE_MESSAGE_FORMAT` | `text` | ตั้ง `flex` เพื่อใช้การ์ดกราฟิกกับรายงานประจำวันและแจ้งเตือนอัตโนมัติ |
 | `LINE_PUBLIC_BASE_URL` | ว่าง | Origin HTTPS สาธารณะของเว็บสำหรับปุ่มเปิดเว็บและภาพคลื่น APNG ของรายงาน |
 | `LINE_TEST_IMAGE_URL` | ว่าง | URL ภาพ PNG สาธารณะผ่าน HTTPS สำหรับใช้แทนกราฟหน้าตัดในการ์ดทดสอบ |
 | `ALERTS_ENABLED` | `false` | เปิดระบบตรวจเงื่อนไขอัตโนมัติด้วย `true` |
-| `ALERT_DRY_RUN` | `true` สำหรับอัตโนมัติ | `true` บันทึกผลโดยไม่ส่งข้อความ และใช้ไฟล์ `.dry-run` แยกจาก live ระบบ manual เปิด dry run เมื่อระบุ `true` โดยตรง |
+| `ALERT_DRY_RUN` | `true` สำหรับอัตโนมัติ | `true` บันทึกผลโดยไม่ส่งข้อความ และใช้ไฟล์ `.dry-run` แยกจาก live ระบบ manual และระบบทดสอบจะไม่ส่งจริงหากไม่ได้ตั้ง `false` อย่างชัดเจน |
 | `ALERT_RUNNER` | `http` | `http` ใช้ scheduler เรียก API หรือ `worker` ให้ process บน VM ตรวจเอง |
 | `ALERT_STATE_PATH` | ว่าง | Absolute path บน persistent volume เช่น `/var/lib/civil-flood/alert-state.json` |
 | `ALERT_INTERVAL_SECONDS` | `120` | คาบรอบ worker หน่วยวินาที (30–3600) คาบ HTTP ตั้งที่ scheduler |
@@ -103,7 +103,7 @@ unset flood_alert_key
 - ระบบเขียน pending event และ `X-Line-Retry-Key` ถึงดิสก์ก่อนพยายามส่ง กรณี timeout, network error, `429` ที่ยัง retry ได้ หรือ `5xx` จะรอรอบถัดไปหลัง exponential backoff และใช้ข้อความและคีย์เดิม รวมไม่เกินสามครั้ง พร้อมเคารพ `Retry-After` หากได้รับ คำตอบ `409` ที่ LINE ยืนยันว่าเคยรับคีย์นี้จะนับเป็น accepted [LINE Retry Key](https://developers.line.biz/en/docs/messaging-api/retrying-api-request/)
 - ระบบจำกัดจำนวนเหตุแบบรายวันและรายเดือนตามเวลาไทย สถานะ `quota` คือถึงเพดานภายใน หาก LINE แจ้งว่าโควตารายเดือนหมด ระบบพักจนถึงเดือนถัดไปและเก็บเหตุ `line-monthly-quota` ให้ผู้ดูแลตรวจ LINE Official Account Manager ตรวจโควตาตามจำนวนผู้รับจริงและข้อความจากระบบอื่นด้วย [แก้ปัญหา LINE HTTP 429](https://developers.line.biz/en/docs/messaging-api/handling-http-429-errors/)
 - สถานะต่อเนื่องและเหตุการณ์ล่าสุด 200 รายการอยู่ในไฟล์ JSON ส่วนตัว JSON logs บันทึกชนิดเหตุ สถานะ จำนวนครั้ง และเหตุขัดข้อง โดยไม่เก็บ LINE token หรือผู้รับ หากไฟล์เสีย ระบบหยุดประเมินและตอบ `503` ให้ตรวจสิทธิ์หรือกู้จาก backup ตามคู่มือ Oracle
-- Manual API รับเพียง JSON `{"message":"ข้อความ"}` และรับ `Idempotency-Key` แบบ UUID หากต้องส่งซ้ำ ผู้เรียกต้องส่ง UUID และข้อความเดิม รูปแบบนี้ยังใช้ได้กับ integration เดิม โควตาภายในและ threshold state มีผลกับระบบอัตโนมัติ ผู้เรียก manual ต้องจัดการความถี่ของตัวเอง
+- Manual API รับเพียง JSON `{"message":"ข้อความ"}` และรับ `Idempotency-Key` แบบ UUID หากต้องส่งซ้ำ ผู้เรียกต้องส่ง UUID และข้อความเดิม ตั้ง `LINE_DELIVERY_MODE=broadcast` เพื่อส่งถึงเพื่อน OA โดยไม่ต้องกำหนด `LINE_TARGET_ID` หรือตั้ง `push` เพื่อคงผู้รับรายเดียว โควตาภายในและ threshold state มีผลกับระบบอัตโนมัติ ผู้เรียก manual ต้องจัดการความถี่ของตัวเอง
 
 ไฟล์สถานะเวอร์ชัน 1 เก็บ `band` และ `lastMeasuredAt` เพื่อป้องกันการแจ้งซ้ำและการประเมินข้อมูลย้อนเวลา เก็บ `pending.water`, `pending.outage` และ `pending.daily` พร้อม retry key สำหรับเหตุที่ยังรอส่ง ส่วน `dailyReportDate` เก็บวันที่ตามเวลาไทยที่ระบบจองรายงานแล้ว และ `blockedUntil` กับ `quota` ใช้จำกัด LINE requests การแก้ไฟล์ระหว่าง service ทำงานอาจลบข้อมูลที่ใช้ป้องกันการส่งซ้ำ ให้หยุดผู้เขียนก่อนกู้ไฟล์
 

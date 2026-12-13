@@ -116,7 +116,10 @@ async function readMessage(request) {
 
 export function createLineAlertApi(env = process.env, { requestLine = fetch } = {}) {
   const apiKey = Buffer.from(env.LINE_ALERT_API_KEY?.trim() ?? "");
-  const sendLine = createLineSender(env, { requestLine, dryRun: env.ALERT_DRY_RUN === "true" });
+  const delivery = env.LINE_DELIVERY_MODE?.trim() || "push";
+  const sendLine = createLineSender(env, {
+    requestLine, dryRun: env.ALERT_DRY_RUN !== "false", delivery,
+  });
 
   return async function lineAlerts(request, response, next) {
     if (request.url?.split("?", 1)[0] !== ALERT_PATH) return next();

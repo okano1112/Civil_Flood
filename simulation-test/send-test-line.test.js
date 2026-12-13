@@ -264,7 +264,7 @@ test("Postman can send only on loopback with a valid app key when Origin is abse
 
 test("hosted preview does not push and hosted sends require the dedicated Bearer key", async () => {
   const env = {
-    ...testEnv, ALERT_DRY_RUN: "true",
+    ...testEnv, ALERT_DRY_RUN: "false",
     LINE_TEST_API_KEY: "mock-hosted-test-key",
     LINE_TEST_TARGET_ID: "C" + "b".repeat(32),
   };
@@ -425,4 +425,25 @@ test("LINE simulation returns a timeout without resending", async (t) => {
   assert.equal(result.status, 504);
   assert.match(result.body.error, /LINE ตอบช้า/);
   assert.equal(f.calls.length, 1);
+});
+
+test("hosted dry-run and disabled broadcast cannot contact LINE even with valid credentials", async () => {
+  const local = fixture({ env: broadcastEnv });
+  const link = await local.call({ path: simulationRoute, query: linkQuery });
+  const grant = new URLSearchParams(new URL(link.body.url).hash.slice(1)).get("broadcast-admin");
+  const live = fixture({ env: { ...broadcastEnv, VERCEL_ENV: "production" }, hosted: true });
+  const exchange = await live.call({ path: simulationRoute, query: adminQuery, headers: { ...canonicalHeaders, "x-bimclub-admin-link": grant } });
+  const cookie = exchange.headers["Set-Cookie"].split(";", 1)[0];
+  for (const overrides of [{ ALERT_DRY_RUN: "true" }, { ALERT_DRY_RUN: undefined }, { LINE_TEST_BROADCAST_ENABLED: "false" }]) {
+    const f = fixture({ env: { ...broadcastEnv, VERCEL_ENV: "production", ...overrides }, hosted: true });
+    assert.equal((await f.call({ path: simulationRoute, query: adminQuery, headers: { ...canonicalHeaders, "x-bimclub-admin-link": grant } })).status, 503);
+    assert.deepEqual((await f.call({ path: simulationRoute, query: adminQuery, method: "GET", headers: { ...canonicalHeaders, cookie } })).body, { authorized: false });
+    assert.equal((await f.call({ path: simulationRoute, query: hostedBroadcastQuery, headers: { ...canonicalHeaders, ...broadcastHeaders, cookie } })).status, 403);
+    assert.equal(f.calls.length, 0);
+  }
+  for (const value of ["true", undefined]) {
+    const f = fixture({ env: { ...testEnv, ALERT_DRY_RUN: value, LINE_TEST_API_KEY: "mock-hosted-test-key" }, hosted: true });
+    assert.equal((await f.call({ headers: { ...canonicalHeaders, authorization: "Bearer mock-hosted-test-key" } })).status, 503);
+    assert.equal(f.calls.length, 0);
+  }
 });

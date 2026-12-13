@@ -8,6 +8,7 @@ const env = {
   LINE_CHANNEL_ACCESS_TOKEN: "test-channel-token",
   LINE_TARGET_ID: "U" + "a".repeat(32),
   LINE_ALERT_API_KEY: "test-api-key",
+  ALERT_DRY_RUN: "false",
 };
 const retryKey = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -116,4 +117,32 @@ test("ตัวส่ง LINE รองรับ Flex ภายใน ส่ว�
   const api = createLineAlertApi(env, { requestLine });
   assert.equal((await call(api, { body: JSON.stringify({ message: flex }) })).status, 400);
   assert.equal(calls.length, 1);
+});
+
+test("manual API uses broadcast delivery without a target and keeps authorization", async () => {
+  const calls = [];
+  const api = createLineAlertApi({ ...env, LINE_DELIVERY_MODE: "broadcast", LINE_TARGET_ID: "" }, {
+    requestLine: async (url, options) => {
+      calls.push({ url, options });
+      return new Response(null, { status: 200 });
+    },
+  });
+  assert.equal((await call(api, { headers: { authorization: "Bearer wrong-key" } })).status, 401);
+  assert.equal(calls.length, 0);
+  const result = await call(api, { headers: { "idempotency-key": retryKey } });
+  assert.equal(result.status, 200);
+  assert.equal(result.payload.status, "accepted");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://api.line.me/v2/bot/message/broadcast");
+  assert.deepEqual(JSON.parse(calls[0].options.body), { messages: [{ type: "text", text: "ทดสอบ" }] });
+  assert.equal(calls[0].options.headers["X-Line-Retry-Key"], retryKey);
+});
+
+test("manual API fails closed when live sending is not explicitly enabled", async () => {
+  for (const value of [undefined, "true", "invalid"]) {
+    const api = createLineAlertApi({ ...env, ALERT_DRY_RUN: value, LINE_DELIVERY_MODE: "broadcast", LINE_TARGET_ID: "" }, {
+      requestLine: () => assert.fail("Dry run must not contact LINE"),
+    });
+    assert.deepEqual((await call(api)).payload, { status: "dry-run" });
+  }
 });
