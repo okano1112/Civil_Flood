@@ -11,6 +11,8 @@
 
 การตรวจสอบ config ในเครื่องใช้ handler mocks ผลทดสอบ CDN region, upstream จาก Vercel และ usage ต้องตรวจบน Preview จริงภายหลัง
 
+Vercel Hobby จำกัด 12 Functions ต่อ deployment สำหรับโปรเจกต์ Vite ที่ใช้ `api/` โดยตรง เส้นทางข้อมูลตรวจวัดทั้งหกใช้ rewrite ไปที่ [`api/monitoring.js`](../api/monitoring.js) ทำให้ deployment ใช้ 9 Functions และผู้เรียกใช้ URL เดิมได้ [ข้อจำกัด Vercel Functions](https://vercel.com/docs/functions/runtimes#functions-created-per-deployment)
+
 ระหว่างทดสอบแบบจำลองบนเว็บ ให้เว้น `VITE_SHOW_SIMULATION_MENU` หรือตั้ง `false` แล้วตรวจว่าเมนู **จำลองน้ำล้น** ถูกซ่อนทั้งบนเดสก์ท็อปและมือถือ และลิงก์ตรง `/simulation?stage=-10` เปิดแบบจำลองได้ เมื่อพร้อมแสดงเมนูบนเว็บจริง ให้ตั้ง `VITE_SHOW_SIMULATION_MENU=true` ใน Production แล้ว deploy ใหม่
 
 ## ใช้ Oracle เป็น backend

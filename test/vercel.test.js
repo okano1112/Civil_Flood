@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import test from "node:test";
 
@@ -23,7 +23,7 @@ async function callHandler(file, url, { method = "GET", headers = {}, body } = {
 
 test("Vercel สงวนเส้นทาง API, assets, โลโก้ และภาพ LINE ให้ทำงานแยกจากหน้าเว็บ", async () => {
   const config = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
-  const [fallback] = config.rewrites;
+  const fallback = config.rewrites.at(-1);
   const pagePaths = new RegExp(`^${fallback.source}$`);
   assert.equal(fallback.destination, "/index.html");
   assert.equal(pagePaths.test("/water"), true);
@@ -37,6 +37,25 @@ test("Vercel สงวนเส้นทาง API, assets, โลโก้ แ�
   assert.equal(pagePaths.test("/line/canal-alert.png"), false);
   assert.equal(pagePaths.test("/lineup"), true);
   assert.equal(config.build.env.NODEJS_HELPERS, "0");
+});
+
+test("Vercel รวม API ข้อมูลตรวจวัดไว้ใน Function เดียวและอยู่ในโควตา Hobby", async () => {
+  const config = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  const publicPaths = [
+    "/api/dashboard", "/api/rainfall/latest", "/api/river/latest", "/api/system/status",
+    "/api/water-level/history", "/api/water-level/latest",
+  ];
+  for (const source of publicPaths) {
+    const rule = config.rewrites.find((entry) => entry.source === source);
+    assert.ok(rule, source);
+    const destination = new URL(rule.destination, "http://localhost");
+    assert.equal(destination.pathname, "/api/monitoring");
+    assert.equal(destination.searchParams.get("__monitoring_path"), source);
+  }
+
+  const files = await readdir(new URL("../api/", import.meta.url), { recursive: true, withFileTypes: true });
+  const functions = files.filter((file) => file.isFile() && file.name.endsWith(".js"));
+  assert.ok(functions.length <= 12, `${functions.length} Vercel functions exceeds the Hobby limit`);
 });
 
 test("Vercel Functions เรียกข้อมูลระดับน้ำ ฝน และเส้นทางแจ้งเตือนผ่านตัวจัดการเดิม", async (context) => {
@@ -125,17 +144,22 @@ test("normalized Vercel dashboard handler keeps partial data and normalized hist
     return new Response(null, { status: 500 });
   });
 
-  const dashboard = await callHandler("dashboard", "/api/dashboard");
+  const dashboard = await callHandler("monitoring", "/api/monitoring?__monitoring_path=/api/dashboard");
   assert.equal(dashboard.status, 200);
   assert.equal(dashboard.body.status, "partial");
   assert.equal(dashboard.body.water.waterLevel, 0);
   assert.equal(dashboard.headers["Vercel-CDN-Cache-Control"], "no-store");
-  const history = await callHandler("water-level/history", "/api/water-level/history?stationId=22&hours=24");
+  const history = await callHandler("monitoring", "/api/water-level/history?stationId=22&hours=24&__monitoring_path=/api/water-level/history");
   assert.equal(history.status, 200);
   assert.equal(history.body.points[0].waterLevel, -0.1);
 
   const callsBeforeValidation = upstreamCalls;
-  const rejected = await callHandler("water-level/history", "/api/water-level/history?stationId=23");
+  const rejected = await callHandler("monitoring", "/api/monitoring?stationId=23&__monitoring_path=/api/water-level/history");
   assert.equal(rejected.status, 400);
+  const method = await callHandler("monitoring", "/api/system/status?__monitoring_path=/api/system/status", { method: "POST" });
+  assert.equal(method.status, 405);
+  assert.equal(method.headers.Allow, "GET");
+  const unknown = await callHandler("monitoring", "/api/monitoring?__monitoring_path=/api/alerts/line");
+  assert.equal(unknown.status, 404);
   assert.equal(upstreamCalls, callsBeforeValidation);
 });

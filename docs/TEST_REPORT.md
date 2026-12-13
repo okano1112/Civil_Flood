@@ -79,12 +79,7 @@ Node v25.4.0 แสดง environment warning เรื่อง localStorage �
 ### เพิ่ม (44)
 
 - [api/alerts/check.js](../api/alerts/check.js)
-- [api/dashboard.js](../api/dashboard.js)
-- [api/rainfall/latest.js](../api/rainfall/latest.js)
-- [api/river/latest.js](../api/river/latest.js)
-- [api/system/status.js](../api/system/status.js)
-- [api/water-level/history.js](../api/water-level/history.js)
-- [api/water-level/latest.js](../api/water-level/latest.js)
+- [api/monitoring.js](../api/monitoring.js) สำหรับ Dashboard ระดับน้ำ ฝน แม่น้ำ และสถานะระบบบน Vercel
 - [deploy/oracle/civil-flood-worker.service](../deploy/oracle/civil-flood-worker.service)
 - [deploy/oracle/civil-flood.nginx.conf](../deploy/oracle/civil-flood.nginx.conf)
 - [deploy/oracle/civil-flood.service](../deploy/oracle/civil-flood.service)
