@@ -32,7 +32,8 @@ export function createApiRouter({ env = process.env, request, now = Date.now, lo
     if (path === "/api/alerts/line") return lineApi(incoming, outgoing, next);
     if (path === "/api/alerts/check") return alertCheckApi(incoming, outgoing, next);
     if (path === SIMULATION_API_PATH) return handleOverflowSimulation(incoming, outgoing);
-    if (path === "/api/simulation-test" || path === "/api/simulation-test/send-line") return simulationTestApi(incoming, outgoing, next);
+    if (path === "/api/simulation-test" || path === "/api/simulation-test/send-line"
+      || (localSimulation && path === "/api/simulation-test/broadcast")) return simulationTestApi(incoming, outgoing, next);
     return next();
   }
 

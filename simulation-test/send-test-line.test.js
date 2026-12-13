@@ -3,6 +3,14 @@ import test from "node:test";
 import { createSimulationTestApi } from "./api.js";
 
 const route = "/api/simulation-test/send-line";
+const broadcastRoute = "/api/simulation-test/broadcast";
+const broadcastQuery = "?scenario=warning&format=flex";
+const broadcastEnv = {
+  ALERT_DRY_RUN: "false",
+  LINE_TEST_BROADCAST_ENABLED: "true",
+  LINE_CHANNEL_ACCESS_TOKEN: "mock-channel-token",
+};
+const broadcastHeaders = { "idempotency-key": "81a87b20-d861-4f2f-ba24-bb59168ae45e" };
 const testEnv = {
   ALERT_DRY_RUN: "false",
   LINE_CHANNEL_ACCESS_TOKEN: "mock-channel-token",
@@ -39,6 +47,48 @@ function fixture({ env = testEnv, hosted = false, requestLine = async () => new 
 
   return { call, calls };
 }
+
+test("local Broadcast sends the same preview Flex to the OA audience without a target or typed API key", async () => {
+  const fixtureLine = fixture({ env: broadcastEnv });
+  const preview = await fixtureLine.call({ path: "/api/simulation-test", query: broadcastQuery });
+  const sent = await fixtureLine.call({ path: broadcastRoute, query: broadcastQuery, headers: broadcastHeaders });
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.status, "accepted");
+  assert.deepEqual(sent.body.flexMessage, preview.body.flexMessage);
+  assert.match(sent.body.flexMessage.altText, /^\[ทดสอบจำลอง\]/);
+  assert.equal(fixtureLine.calls.length, 1);
+  const { url, request } = fixtureLine.calls[0];
+  assert.equal(url, "https://api.line.me/v2/bot/message/broadcast");
+  assert.equal(request.headers["X-Line-Retry-Key"], broadcastHeaders["idempotency-key"]);
+  assert.deepEqual(JSON.parse(request.body), { messages: [preview.body.flexMessage] });
+});
+
+test("Broadcast rejects hosted, non-local and invalid requests before contacting LINE", async () => {
+  const valid = { path: broadcastRoute, query: broadcastQuery, headers: broadcastHeaders };
+  const f = fixture({ env: broadcastEnv });
+  for (const headers of [{ origin: undefined }, { origin: "https://another-site.example" }, { host: "other.example" }]) {
+    assert.equal((await f.call({ ...valid, headers: { ...broadcastHeaders, ...headers } })).status, 403);
+  }
+  assert.equal((await f.call({ ...valid, socket: { remoteAddress: "192.0.2.10" } })).status, 403);
+  assert.equal((await f.call({ ...valid, method: "GET" })).status, 405);
+  assert.equal((await f.call({ ...valid, headers: {} })).status, 400);
+  assert.equal((await f.call({ ...valid, headers: { ...broadcastHeaders, "content-length": "1" } })).status, 400);
+  assert.equal((await f.call({ ...valid, query: broadcastQuery + "&to=someone" })).status, 400);
+  assert.equal((await f.call({ ...valid, query: "?scenario=warning" })).status, 400);
+  assert.equal(f.calls.length, 0);
+
+  const disabledOptions = [
+    { hosted: true, env: broadcastEnv, status: 404 },
+    { env: { ...broadcastEnv, ALERT_DRY_RUN: "true" }, status: 503 },
+    { env: { ...broadcastEnv, LINE_TEST_BROADCAST_ENABLED: "false" }, status: 503 },
+    { env: { ...broadcastEnv, LINE_CHANNEL_ACCESS_TOKEN: "" }, status: 503 },
+  ];
+  for (const { status, ...config } of disabledOptions) {
+    const disabled = fixture(config);
+    assert.equal((await disabled.call(valid)).status, status);
+    assert.equal(disabled.calls.length, 0);
+  }
+});
 
 test("LINE simulation sends only the selected built-in synthetic message to its configured target", async () => {
   const f = fixture();

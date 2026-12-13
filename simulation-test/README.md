@@ -6,6 +6,16 @@
 
 กด **ดูตัวอย่าง Flex · เฝ้าระวัง** เพื่อเปิดการ์ดในหน้าเว็บ ตัวอย่างมีป้าย **[ทดสอบจำลอง]** พร้อมกราฟหน้าตัดกำกับชื่อและค่าของเส้น ระดับน้ำ 0.90 ม.รทก. และส่วนต่างต่ำกว่าเกณฑ์วิกฤต 0.10 ม. กด **JSON ของ Flex Message** หากต้องการดูข้อมูลที่ใช้สร้างการ์ด การดูตัวอย่างใช้ข้อมูลจำลองและแสดงผลในเบราว์เซอร์ทันที
 
+## ส่ง Broadcast ถึงเพื่อนทั้งหมด
+
+1. ใน `.env.local` ใช้ `LINE_CHANNEL_ACCESS_TOKEN` ของ LINE OA **SPU เตือนระดับ** ที่ตั้งไว้ แล้วกำหนด `LINE_TEST_BROADCAST_ENABLED=true` และ `ALERT_DRY_RUN=false` เปิด Vite ด้วย `npm run dev -- --host 127.0.0.1` และใช้พอร์ตที่ Vite แสดง
+2. เปิด `/simulation-test` ผ่าน `127.0.0.1` หรือ `localhost` แล้วเลือก **ดูตัวอย่าง Flex** ของกรณีที่ต้องการ
+3. กด **ส่งการ์ดนี้ถึงเพื่อนทั้งหมด** ตรวจกรณีและผู้รับในกล่องยืนยัน แล้วกด **ยืนยันส่ง LINE จริง** ขั้นตอนนี้ใช้โทเคนจากเซิร์ฟเวอร์โดยไม่ต้องกรอกคีย์ในหน้าเว็บหรือระบุ `LINE_TARGET_ID` และส่งเฉพาะเมื่อกดยืนยัน
+
+การ์ดจริงมีป้าย **[ทดสอบจำลอง]** และส่งถึงเพื่อนของ OA ที่ยังรับข้อความจากบัญชีได้ LINE นับโควตาตามจำนวนผู้รับ ข้อความ **LINE รับคำขอ Broadcast แล้ว** หมายถึง LINE รับคำขอ ควรตรวจการ์ดในแชตของบัญชีที่เพิ่ม OA ไว้ [LINE Broadcast API](https://developers.line.biz/en/reference/messaging-api/#send-broadcast-message) · [การนับโควตา LINE](https://developers.line.biz/en/docs/messaging-api/pricing/)
+
+ปุ่มนี้ใช้จากเบราว์เซอร์บนเครื่องที่รัน Vite หน้า Vercel ยังใช้ปุ่มไปที่ LINE Official Account Manager สำหรับส่ง Broadcast การส่งตามเงื่อนไขและตารางเวลาของ worker ตั้งค่าแยกจากปุ่มนี้ [คู่มือ LINE OA และ worker](../docs/LINE_ALERT_SETUP.md#broadcast-ถึงเพื่อนทั้งหมด)
+
 ## ส่งการ์ดทดสอบเข้ามือถือ
 
 1. **เครื่องพัฒนา** ตั้ง `LINE_CHANNEL_ACCESS_TOKEN` และ `ALERT_DRY_RUN=false` ใน `.env.local` แล้วกำหนดผู้รับและเริ่ม Vite ใหม่ เปิดหน้าผ่าน `localhost` หรือ `127.0.0.1` เพื่อส่งจากเบราว์เซอร์โดยไม่กรอกคีย์
@@ -13,7 +23,7 @@
 
 บนเว็บจริง เปิดตัวอย่างได้โดยไม่กรอกคีย์และใช้ปุ่มไปที่ LINE Official Account Manager เพื่อสร้างบรอดแคสต์ การส่งการ์ดทดสอบเข้าแชตเดียวผ่าน Postman บนเว็บใช้ `LINE_TEST_API_KEY` และผู้รับที่ตั้งไว้ฝั่งเซิร์ฟเวอร์ [ตั้งค่า Broadcast](../docs/LINE_ALERT_SETUP.md#broadcast-ถึงเพื่อนทั้งหมด)
 
-การส่งทดสอบใช้ `LINE_TEST_TARGET_ID` ก่อน หากเว้นว่างจะใช้ `LINE_TARGET_ID` ซึ่งเป็นผู้รับของระบบแจ้งเตือน เลือก User ID ของเพื่อนใน Messaging API สำหรับส่งส่วนตัว หรือ Group ID ของกลุ่มที่มีทั้งเพื่อนและ LINE Official Account สำหรับส่งให้ทีม [การหา User ID](https://developers.line.biz/en/docs/messaging-api/getting-user-ids/) · [การส่งเข้าแชตกลุ่ม](https://developers.line.biz/en/docs/messaging-api/group-chats/)
+การส่งทดสอบแบบแชตเดียวใช้ `LINE_TEST_TARGET_ID` ก่อน หากเว้นว่างจะใช้ `LINE_TARGET_ID` เลือก User ID ของเพื่อนใน Messaging API สำหรับส่งส่วนตัว หรือ Group ID ของกลุ่มที่มีทั้งเพื่อนและ LINE Official Account สำหรับส่งให้ทีม [การหา User ID](https://developers.line.biz/en/docs/messaging-api/getting-user-ids/) · [การส่งเข้าแชตกลุ่ม](https://developers.line.biz/en/docs/messaging-api/group-chats/)
 
 ## กดทดสอบและอ่านผล
 
@@ -42,7 +52,7 @@
 
 ทั้งสองเส้นทางรับ `POST` และใช้ query string เช่น `?scenario=warning&format=flex` เส้นทางดูตัวอย่างคือ `/api/simulation-test` และเส้นทางส่งจริงคือ `/api/simulation-test/send-line` การส่งจริงผ่าน Vite ใช้ loopback ของเครื่อง Dev Server ส่วนบนเว็บจริงใช้ Bearer `LINE_TEST_API_KEY`
 
-การกดส่งแต่ละครั้งสร้างข้อความหนึ่งรายการสำหรับผู้รับที่ตั้งไว้ฝั่งเซิร์ฟเวอร์ การทดสอบครบทุกขั้นใช้ข้อมูลและ LINE จำลองในหน่วยความจำ
+คำขอส่งจริงใน Postman สร้างข้อความหนึ่งรายการสำหรับผู้รับที่ตั้งไว้ฝั่งเซิร์ฟเวอร์ การทดสอบครบทุกขั้นใช้ข้อมูลและ LINE จำลองในหน่วยความจำ
 
 ## ภาพหน้าตัดคลองในการ์ดทดสอบ
 
@@ -56,4 +66,5 @@
 ## ปิดการส่งทดสอบเข้ามือถือ
 
 - บนเว็บจริง ให้เอา `LINE_TEST_API_KEY` ออกจาก environment ของ deployment แล้ว deploy ใหม่
+- หากต้องการปิดเฉพาะปุ่มส่ง Broadcast ในเครื่อง ให้ตั้ง `LINE_TEST_BROADCAST_ENABLED=false` แล้วเริ่ม Vite ใหม่
 - ในเครื่องพัฒนา ให้ตั้ง `ALERT_DRY_RUN=true` แล้วเริ่ม Vite ใหม่

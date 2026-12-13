@@ -43,7 +43,9 @@
 
 ## Broadcast ถึงเพื่อนทั้งหมด
 
-**ส่งเองโดยไม่กรอกคีย์** เปิด LINE Official Account Manager → เลือก BimClub → **สร้างบรอดแคสต์** → **เพื่อนทั้งหมด** → ตรวจตัวอย่างและจำนวนผู้รับก่อนส่ง ใช้สิทธิ์ผู้ดูแล LINE OA ที่มีอยู่ หน้า `/simulation-test` บนเว็บมีปุ่มไปที่ Manager และยังดูตัวอย่าง Flex ได้ [LINE Official Account Manager](https://manager.line.biz/) · [คู่มือ LINE เรื่องบรอดแคสต์](https://lineforbusiness.com/th/helpcenter/line-oa/manual/sales)
+**ส่งการ์ดจากหน้าจำลองในเครื่อง** เปิด `/simulation-test` ใน Vite เลือกดูตัวอย่าง Flex แล้วกด **ส่งการ์ดนี้ถึงเพื่อนทั้งหมด** และยืนยัน เซิร์ฟเวอร์ใช้ Channel access token ที่ตั้งไว้ ขั้นตอนนี้ทำงานเมื่อกดและใช้การ์ดติดป้าย **[ทดสอบจำลอง]** [วิธีกดส่ง Broadcast](../simulation-test/README.md#ส่ง-broadcast-ถึงเพื่อนทั้งหมด)
+
+**ส่งจาก LINE Official Account Manager** เปิด Manager → เลือก LINE OA ของโครงการ → **สร้างบรอดแคสต์** → **เพื่อนทั้งหมด** → ตรวจตัวอย่างและจำนวนผู้รับก่อนส่ง ใช้สิทธิ์ผู้ดูแล LINE OA ที่มีอยู่ หน้า `/simulation-test` บน Vercel มีลิงก์ไปที่ Manager และดูตัวอย่าง Flex ได้ [LINE Official Account Manager](https://manager.line.biz/) · [คู่มือ LINE เรื่องบรอดแคสต์](https://lineforbusiness.com/th/helpcenter/line-oa/manual/sales)
 
 **ให้ BimClub ส่งอัตโนมัติ** ตั้งค่าต่อไปนี้ใน environment ของ Node worker บน VM ที่มีไฟล์สถานะถาวร นำ Channel access token ของบัญชี BimClub มาใส่ใน `LINE_CHANNEL_ACCESS_TOKEN` ฝั่งเซิร์ฟเวอร์ครั้งเดียว หากมี token ของ channel นี้อยู่แล้วให้ใช้ค่าเดิม
 

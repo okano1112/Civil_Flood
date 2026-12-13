@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { FlaskConical } from "lucide-react";
 import { PageHeading, Panel, StationStatus } from "@/components/Monitoring";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { TEST_SCENARIOS } from "./scenarios.js";
 import "./simulation-test.css";
 
 const hostedBuild = import.meta.env.PROD;
+const localBroadcast = !hostedBuild && /^(localhost|127(?:\.\d{1,3}){3}|\[::(?:1|ffff:7f[\da-f]{2}:[\da-f]+)\])$/i.test(window.location.hostname);
 
 function measurement(value, unit, decimals = 0) {
   return Number.isFinite(value) ? `${formatNumber(value, decimals)} ${unit}` : "ไม่มีข้อมูล";
@@ -179,16 +181,88 @@ function FlexPayload({ message, label = "ตัวอย่างการ์ด
   );
 }
 
-function LinePreviewPanel({ onPreview, isRunning, flexMessage }) {
+function BroadcastConfirmation({ scenario, label }) {
+  const [feedback, setFeedback] = useState(null);
+  const requestKey = useRef(null);
+  const sending = useRef(false);
+  const isSending = feedback?.status === "sending";
+  const accepted = feedback?.status === "accepted";
+
+  async function confirmBroadcast() {
+    if (sending.current || accepted) return;
+    sending.current = true;
+    setFeedback({ status: "sending" });
+
+    try {
+      requestKey.current ??= crypto.randomUUID();
+      const params = new URLSearchParams({ scenario, format: "flex" });
+      const response = await fetch(`/api/simulation-test/broadcast?${params}`, {
+        method: "POST",
+        headers: { "Idempotency-Key": requestKey.current },
+        mode: "same-origin",
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.status !== "accepted") {
+        setFeedback({ status: "error", message: result?.error || `ยังยืนยันผลการส่งไม่ได้ (HTTP ${response.status})` });
+        return;
+      }
+      setFeedback({ status: "accepted", requestId: result.requestId });
+    } catch {
+      setFeedback({ status: "error", message: "ยังยืนยันผลการส่งไม่ได้ ลองอีกครั้งจากกล่องนี้เพื่อใช้คำขอเดิม" });
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  return (
+    <div className="simulation-test-broadcast">
+      <Dialog.Root>
+        <Dialog.Trigger asChild>
+          <Button>{accepted ? "ดูผลการส่ง Broadcast" : "ส่งการ์ดนี้ถึงเพื่อนทั้งหมด"}</Button>
+        </Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className="simulation-test-broadcast-overlay" />
+          <Dialog.Content
+            className="simulation-test-broadcast-dialog"
+            onEscapeKeyDown={(event) => { if (sending.current) event.preventDefault(); }}
+            onInteractOutside={(event) => { if (sending.current) event.preventDefault(); }}
+          >
+            <Dialog.Title>ส่งการ์ดทดสอบถึงเพื่อนทั้งหมด</Dialog.Title>
+            <Dialog.Description>กรณี {label} · ผู้รับคือเพื่อนของ LINE Official Account ที่ตั้งไว้ ข้อความจะมีป้าย [ทดสอบจำลอง]</Dialog.Description>
+            {isSending && <p role="status">กำลังส่งคำขอไปยัง LINE…</p>}
+            {feedback?.status === "error" && <p className="data-notice" role="alert">{feedback.message}</p>}
+            {accepted && <p role="status">LINE รับคำขอ Broadcast แล้ว{feedback.requestId && <> · หมายเลขคำขอ <code>{feedback.requestId}</code></>}</p>}
+            <div className="simulation-test-actions">
+              <Dialog.Close asChild><Button disabled={isSending}>{accepted ? "ปิด" : "ยกเลิก"}</Button></Dialog.Close>
+              {!accepted && <Button variant="primary" disabled={isSending} onClick={confirmBroadcast}>{feedback?.status === "error" ? "ลองส่งคำขอเดิมอีกครั้ง" : "ยืนยันส่ง LINE จริง"}</Button>}
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </div>
+  );
+}
+
+function LinePreviewPanel({ onPreview, isRunning, preview }) {
+  const flexMessage = preview?.flexMessage;
   return (
     <Panel title="1. ดูตัวอย่างการ์ด LINE">
-      <p className="panel-note">เลือกกรณีเพื่อดูตัวอย่างการ์ดจากข้อมูลจำลอง</p>
+      <p className="panel-note">
+        เลือกกรณีเพื่อดูตัวอย่างการ์ดจากข้อมูลจำลอง
+        {localBroadcast && " เมื่อพร้อมส่งให้เพื่อนทั้งหมด ให้กดปุ่มใต้ตัวอย่าง"}
+      </p>
       <div className="simulation-test-actions">
         <Button variant="primary" disabled={isRunning} onClick={() => onPreview("warning", "flex")}>ดูตัวอย่าง Flex · เฝ้าระวัง</Button>
         <Button disabled={isRunning} onClick={() => onPreview("overflow", "flex")}>ดูตัวอย่าง Flex · วิกฤต</Button>
         <Button disabled={isRunning} onClick={() => onPreview("daily", "flex")}>ดูตัวอย่าง Flex · รายงานประจำวัน</Button>
       </div>
       <FlexPayload message={flexMessage} />
+      {localBroadcast && flexMessage && (
+        <BroadcastConfirmation scenario={preview.scenario} label={preview.steps[0].label} />
+      )}
     </Panel>
   );
 }
@@ -321,7 +395,7 @@ export default function SimulationTestPage() {
         <strong>หน้านี้ใช้ข้อมูลระดับน้ำจำลอง</strong>
       </p>
       {error && <p className="data-notice" role="alert">{error}</p>}
-      <LinePreviewPanel onPreview={runTest} isRunning={isRunning} flexMessage={result?.flexMessage} />
+      <LinePreviewPanel onPreview={runTest} isRunning={isRunning} preview={result} />
       {hostedBuild ? (
         <Panel title="2. ส่งประกาศถึงเพื่อนใน LINE">
           <p className="panel-note">เปิด LINE Official Account Manager เลือกบัญชี BimClub แล้วสร้างบรอดแคสต์ถึงเพื่อนทั้งหมด</p>

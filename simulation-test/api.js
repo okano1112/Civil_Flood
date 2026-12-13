@@ -10,11 +10,13 @@ import { TEST_SCENARIOS, TEST_SEQUENCE } from "./scenarios.js";
 
 const TEST_PATH = "/api/simulation-test";
 const SEND_LINE_PATH = `${TEST_PATH}/send-line`;
+const BROADCAST_PATH = `${TEST_PATH}/broadcast`;
 const WATER_PATH = "/api/water-level/latest";
 const FIRST_STEP_AT = Date.parse("2026-01-01T01:00:00Z");
 const STEP_INTERVAL_MS = 10 * 60_000;
 const BANGKOK_OFFSET_MS = 7 * 60 * 60_000;
 const LOOPBACK_HOST = /^(localhost|127(?:\.\d{1,3}){3}|\[[0-9a-f:.]+\])(?::([1-9]\d{0,4}))?$/i;
+const RETRY_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FLEX_SCENARIOS = ["warning", "overflow", "daily"];
 
 async function mockDailyForecast(date) {
@@ -146,6 +148,11 @@ function readFormat(params) {
   return null;
 }
 
+function hasEmptyBody(request) {
+  const length = request.headers["content-length"];
+  return request.headers["transfer-encoding"] === undefined && (length === undefined || length === "0");
+}
+
 function simulationMessage(step) {
   const [message] = step.messages;
   if (!message) throw new Error("Missing simulated message");
@@ -191,7 +198,58 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false 
   const enabled = hosted ? apiKey.length > 0 : dryRunOff;
   const target = env.LINE_TEST_TARGET_ID?.trim() || env.LINE_TARGET_ID;
   const sendLine = enabled ? createLineSender({ ...env, LINE_TARGET_ID: target }, { requestLine, timeoutMs: 4_000 }) : null;
+  const broadcastEnabled = !hosted && dryRunOff && env.LINE_TEST_BROADCAST_ENABLED === "true";
+  const broadcastLine = broadcastEnabled
+    ? createLineSender(env, { requestLine, timeoutMs: 10_000, delivery: "broadcast" })
+    : null;
   let sendingTestLine = false;
+
+  async function sendTestScenario(response, { scenario, format, sender, retryKey }) {
+    if (sendingTestLine) return send(response, 409, { error: "กำลังส่ง LINE ทดสอบ กรุณารอผลของข้อความที่ส่งอยู่" });
+    sendingTestLine = true;
+    try {
+      const selected = TEST_SCENARIOS.find(({ id }) => id === scenario);
+      const [step] = await runSingleScenario(selected);
+      const message = simulationMessage(step);
+      if (format === "flex") {
+        const flexMessage = simulationFlex(step, message, env);
+        const result = await sender(flexMessage, retryKey);
+        return respondToLine(result, { format, message, flexMessage, step }, response);
+      }
+      const result = await sender(message, retryKey);
+      return respondToLine(result, { message }, response);
+    } catch {
+      return send(response, 500, { error: "ส่ง LINE ทดสอบไม่สำเร็จ" });
+    } finally {
+      sendingTestLine = false;
+    }
+  }
+
+  function sendTestBroadcast(request, response, url) {
+    if (hosted) return send(response, 404, { error: "Unknown API route" });
+    if (!isLocalRequest(request) || !hasSameOrigin(request)) {
+      return send(response, 403, { error: "ส่งบรอดแคสต์จากหน้าทดสอบบน localhost เท่านั้น" });
+    }
+    if (request.method !== "POST") {
+      return send(response, 405, { error: "การส่งบรอดแคสต์ต้องใช้ POST" }, { Allow: "POST" });
+    }
+    const retryKey = request.headers["idempotency-key"];
+    if (!hasEmptyBody(request) || !RETRY_KEY.test(retryKey ?? "")) {
+      return send(response, 400, { error: "คำขอต้องไม่มี body และมี Idempotency-Key แบบ UUID" });
+    }
+    const scenario = url.searchParams.get("scenario");
+    const format = readFormat(url.searchParams);
+    if (format !== "flex" || !FLEX_SCENARIOS.includes(scenario)) {
+      return send(response, 400, { error: "เลือกการ์ด Flex จากกรณีเฝ้าระวัง วิกฤต หรือรายงานประจำวัน" });
+    }
+    if (!broadcastEnabled) {
+      return send(response, 503, { error: "ยังไม่ได้เปิด Broadcast ใน Dev Server ให้ตั้ง LINE_TEST_BROADCAST_ENABLED=true และ ALERT_DRY_RUN=false" });
+    }
+    if (!broadcastLine) {
+      return send(response, 503, { error: "ยังไม่ได้ตั้ง LINE_CHANNEL_ACCESS_TOKEN ของบัญชี LINE OA" });
+    }
+    return sendTestScenario(response, { scenario, format, sender: broadcastLine, retryKey });
+  }
 
   async function sendTestLine(request, response, url) {
     if (!hosted && (!isLocalRequest(request) || (request.headers.origin !== undefined && !hasSameOrigin(request)))) {
@@ -209,8 +267,7 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false 
         return send(response, 401, { error: `กรอกคีย์ ${keyName} ที่ถูกต้อง` }, { "WWW-Authenticate": "Bearer" });
       }
     }
-    const contentLength = request.headers["content-length"];
-    if (request.headers["transfer-encoding"] !== undefined || (contentLength !== undefined && contentLength !== "0")) {
+    if (!hasEmptyBody(request)) {
       return send(response, 400, { error: "คำขอส่ง LINE ทดสอบต้องไม่มีข้อมูลใน body" });
     }
 
@@ -223,30 +280,13 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false 
     if (!sendLine) {
       return send(response, 503, { error: "ตั้ง LINE_CHANNEL_ACCESS_TOKEN และผู้รับ LINE_TEST_TARGET_ID หรือ LINE_TARGET_ID ให้ถูกต้องบนเซิร์ฟเวอร์" });
     }
-    if (sendingTestLine) return send(response, 409, { error: "กำลังส่ง LINE ทดสอบ กรุณารอผลของข้อความที่ส่งอยู่" });
-
-    sendingTestLine = true;
-    try {
-      const selected = TEST_SCENARIOS.find(({ id }) => id === scenario);
-      const [step] = await runSingleScenario(selected);
-      const message = simulationMessage(step);
-      if (format === "flex") {
-        const flexMessage = simulationFlex(step, message, env);
-        const result = await sendLine(flexMessage, randomUUID());
-        return respondToLine(result, { format, message, flexMessage, step }, response);
-      }
-      const result = await sendLine(message, randomUUID());
-      return respondToLine(result, { message }, response);
-    } catch {
-      return send(response, 500, { error: "ส่ง LINE ทดสอบไม่สำเร็จ" });
-    } finally {
-      sendingTestLine = false;
-    }
+    return sendTestScenario(response, { scenario, format, sender: sendLine, retryKey: randomUUID() });
   }
 
   return async function simulationTestApi(request, response, next) {
     if (!request.url?.startsWith(TEST_PATH)) return next();
     const url = new URL(request.url, "http://localhost");
+    if (url.pathname === BROADCAST_PATH) return sendTestBroadcast(request, response, url);
     if (url.pathname === SEND_LINE_PATH) return sendTestLine(request, response, url);
     if (url.pathname !== TEST_PATH) return next();
     if (request.method !== "POST") {
