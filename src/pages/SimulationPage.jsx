@@ -1,9 +1,12 @@
 import { useId, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { FlaskConical, RotateCcw, Waves } from "lucide-react";
+import { FileJson, FlaskConical, RotateCcw, Waves } from "lucide-react";
 import { PageHeading, Panel } from "@/components/Monitoring";
 import { Button } from "@/components/ui/button";
-import { BANK_CM, SENSOR_RANGE, STAGE_PRESETS, STAGE_RANGE, scenarioAt, simulationStartStage } from "@/simulation/model";
+import {
+  BANK_CM, SENSOR_RANGE, SIMULATION_API_PATH, STAGE_PRESETS, STAGE_RANGE,
+  parseSimulationCm, scenarioAt, simulationStartStage,
+} from "@/simulation/model";
 import { SavedCasesPanel } from "@/simulation/SavedCasesPanel";
 
 const signed = (value) => value > 0 ? "+" + value : String(value);
@@ -60,7 +63,8 @@ function CampusDepth({ depth }) {
 export default function SimulationPage() {
   const [searchParams] = useSearchParams();
   const [stage, setStage] = useState(() => simulationStartStage(searchParams.get("stage")));
-  const [sensor, setSensor] = useState(SENSOR_RANGE.initial);
+  const [sensor, setSensor] = useState(() => parseSimulationCm(searchParams.get("sensor"), SENSOR_RANGE) ?? SENSOR_RANGE.initial);
+  const apiUrl = `${SIMULATION_API_PATH}?${new URLSearchParams({ stage, sensor })}`;
   const scenario = scenarioAt(stage);
   const signedStage = signed(stage);
   const differenceLabel = scenario.overflow ? "สูงเหนือขอบคลอง" : scenario.deltaCm < 0 ? "ต่ำกว่าขอบคลอง" : "ส่วนต่าง";
@@ -110,7 +114,12 @@ export default function SimulationPage() {
               onChange={(event) => setSensor(event.target.valueAsNumber)} aria-valuetext={`ความลึกสมมติ ${sensor} เซนติเมตร`} aria-describedby="sensor-note" />
             <p className="small-text" id="sensor-note">ปรับแยกจากระดับน้ำในคลอง</p>
           </div>
-          <Button onClick={reset}><RotateCcw size={16} aria-hidden="true" /> คืนค่าเริ่มต้น</Button>
+          <div className="simulation-actions">
+            <Button onClick={reset}><RotateCcw size={16} aria-hidden="true" /> คืนค่าเริ่มต้น</Button>
+            <a className="button" href={apiUrl} target="_blank" rel="noopener" aria-label="เปิดผล JSON ในแท็บใหม่">
+              <FileJson size={16} aria-hidden="true" /> เปิดผล JSON
+            </a>
+          </div>
         </Panel>
       </div>
       <SavedCasesPanel stage={stage} sensor={sensor} onRestore={applyCase} />

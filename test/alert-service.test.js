@@ -109,6 +109,41 @@ test("ข้อมูลเก่า อนาคต หรือเกณฑ์
   assert.equal(f.calls.length, 1);
 });
 
+test("แจ้งเตือนอัตโนมัติแบบ Broadcast ส่ง Flex ได้โดยไม่ตั้งผู้รับ และใช้คีย์เดิมเมื่อ retry", async () => {
+  const f = fixture({
+    env: { LINE_DELIVERY_MODE: "broadcast", LINE_TARGET_ID: "", LINE_ALERT_API_KEY: "", LINE_MESSAGE_FORMAT: "flex" },
+    requestLine: (_url, _options, attempt) => new Response(null, { status: attempt === 1 ? 502 : 200 }),
+  });
+  f.water(0.5);
+  assert.equal((await f.service.check()).status, "retry");
+  f.advance(300_000);
+  assert.equal((await createAlertService(f.options).check()).status, "accepted");
+  assert.equal(f.calls.length, 2);
+  const [first, retry] = f.calls;
+  assert.equal(first.url, "https://api.line.me/v2/bot/message/broadcast");
+  assert.equal(retry.url, first.url);
+  assert.equal(first.options.headers.Authorization, "Bearer mock-token");
+  assert.equal(retry.options.headers["X-Line-Retry-Key"], first.options.headers["X-Line-Retry-Key"]);
+  assert.equal(retry.options.body, first.options.body);
+  const body = JSON.parse(first.options.body);
+  assert.deepEqual(Object.keys(body), ["messages"]);
+  assert.equal(body.messages[0].type, "flex");
+});
+
+test("เมื่อเปลี่ยนเป็น Broadcast ระบบจะไม่ส่งซ้ำเหตุ Push เดิมไปยังผู้รับชุดใหม่", async () => {
+  const f = fixture({ requestLine: () => new Response(null, { status: 502 }) });
+  f.water(0.5);
+  assert.equal((await f.service.check()).status, "retry");
+  const state = await f.store.load();
+  delete state.pending.water.delivery;
+  await f.store.save(state);
+  f.advance(300_000);
+  const broadcast = createAlertService({ ...f.options, env: { ...f.options.env, LINE_DELIVERY_MODE: "broadcast" } });
+  assert.equal((await broadcast.check()).status, "failed");
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.logs.at(-1).reason, "delivery-mode-changed");
+});
+
 test("แจ้งเหตุข้อมูลขาดช่วงแยกจากเกณฑ์ระดับน้ำและแจ้งเพียงครั้งเดียวต่อเหตุ", async () => {
   const f = fixture({ env: { ALERT_OUTAGE_ENABLED: "true", ALERT_OUTAGE_SECONDS: "60" } });
   assert.equal((await f.service.check()).status, "no-eligible-observation");

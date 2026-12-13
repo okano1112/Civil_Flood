@@ -1,4 +1,5 @@
 export const BANK_CM = 0;
+export const SIMULATION_API_PATH = "/api/simulation";
 export const STAGE_RANGE = { min: -40, max: 40, initial: -15 };
 export const SENSOR_RANGE = { min: 0, max: 100, initial: 0 };
 export const STAGE_PRESETS = [
@@ -7,11 +8,14 @@ export const STAGE_PRESETS = [
   { value: 15, label: "น้ำล้นขอบ" },
 ];
 
+export function parseSimulationCm(value, { min, max }) {
+  if (typeof value !== "string" || !/^-?\d+$/.test(value)) return null;
+  const cm = Number(value);
+  return cm >= min && cm <= max ? cm || 0 : null;
+}
+
 export function simulationStartStage(value) {
-  if (typeof value !== "string" || !/^-?\d+$/.test(value)) return STAGE_RANGE.initial;
-  const stage = Number(value);
-  if (stage < STAGE_RANGE.min || stage > STAGE_RANGE.max) return STAGE_RANGE.initial;
-  return stage;
+  return parseSimulationCm(value, STAGE_RANGE) ?? STAGE_RANGE.initial;
 }
 
 export function scenarioAt(stageCm) {

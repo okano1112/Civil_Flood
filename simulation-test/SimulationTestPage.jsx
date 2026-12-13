@@ -182,7 +182,7 @@ function FlexPayload({ message, label = "ตัวอย่างการ์ด
 function LinePreviewPanel({ onPreview, isRunning, flexMessage }) {
   return (
     <Panel title="1. ดูตัวอย่างการ์ด LINE">
-      <p className="panel-note">เลือกกรณีเพื่อดูหน้าตาการ์ด ข้อมูลในการ์ดจะเหมือนกับกรณีเดียวกันในขั้นส่ง LINE จริง</p>
+      <p className="panel-note">เลือกกรณีเพื่อดูตัวอย่างการ์ดจากข้อมูลจำลอง</p>
       <div className="simulation-test-actions">
         <Button variant="primary" disabled={isRunning} onClick={() => onPreview("warning", "flex")}>ดูตัวอย่าง Flex · เฝ้าระวัง</Button>
         <Button disabled={isRunning} onClick={() => onPreview("overflow", "flex")}>ดูตัวอย่าง Flex · วิกฤต</Button>
@@ -212,13 +212,11 @@ function PostmanTools() {
 
 function LiveLineTestPanel() {
   const [feedback, setFeedback] = useState(null);
-  const [apiKey, setApiKey] = useState("");
   const sending = useRef(false);
   const isSending = feedback?.status === "sending";
-  const needsKey = hostedBuild && apiKey.trim() === "";
 
   async function sendTestMessage(scenario) {
-    if (sending.current || needsKey) return;
+    if (sending.current) return;
     sending.current = true;
     setFeedback({ status: "sending" });
 
@@ -226,7 +224,6 @@ function LiveLineTestPanel() {
       const params = new URLSearchParams({ scenario, format: "flex" });
       const response = await fetch(`/api/simulation-test/send-line?${params}`, {
         method: "POST",
-        headers: hostedBuild ? { Authorization: `Bearer ${apiKey.trim()}` } : undefined,
         mode: "same-origin",
         redirect: "error",
         cache: "no-store",
@@ -238,7 +235,6 @@ function LiveLineTestPanel() {
           ? output.error : `ยังยืนยันผลการส่ง LINE ไม่ได้ (HTTP ${response.status})`;
         setFeedback({ status: "error", message });
       } else if (output?.status === "accepted" && typeof output.message === "string") {
-        setApiKey("");
         setFeedback({ status: "accepted", message: output.message, flexMessage: output.flexMessage, requestId: output.requestId });
       } else {
         setFeedback({ status: "error", message: "LINE ตอบกลับในรูปแบบที่ตรวจสอบผลไม่ได้" });
@@ -253,30 +249,12 @@ function LiveLineTestPanel() {
   return (
     <Panel title="2. ส่งการ์ดทดสอบเข้า LINE" className="simulation-test-live-line">
       <p className="panel-note">
-        กดปุ่มของกรณีเดียวกับที่ดูตัวอย่างเพื่อส่งการ์ด <code>[ทดสอบจำลอง]</code> หนึ่งข้อความไปยังแชตหรือกลุ่มที่ผู้ดูแลตั้งไว้
-        {!hostedBuild && <> การส่งจริงใช้ <code>ALERT_DRY_RUN=false</code></>}
+        ส่งการ์ด <code>[ทดสอบจำลอง]</code> หนึ่งข้อความไปยังแชตหรือกลุ่มที่ตั้งไว้บน Dev Server การส่งจริงใช้ <code>ALERT_DRY_RUN=false</code>
       </p>
-      {hostedBuild && (
-        <div className="simulation-test-key">
-          <label htmlFor="line-test-api-key">คีย์สำหรับส่ง LINE ทดสอบ</label>
-          <input
-            id="line-test-api-key"
-            type="password"
-            value={apiKey}
-            onChange={(event) => setApiKey(event.target.value)}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            aria-describedby="line-test-api-key-help"
-            disabled={isSending}
-          />
-          <p id="line-test-api-key-help" className="small-text">ใช้คีย์ทดสอบที่ได้รับจากผู้ดูแลเว็บ รหัสจะถูกล้างหลัง LINE ตอบรับการส่ง</p>
-        </div>
-      )}
       <div className="simulation-test-actions">
-        <Button disabled={isSending || needsKey} onClick={() => sendTestMessage("warning")}>ส่ง LINE จริง · เฝ้าระวัง</Button>
-        <Button disabled={isSending || needsKey} onClick={() => sendTestMessage("overflow")}>ส่ง LINE จริง · วิกฤต</Button>
-        <Button disabled={isSending || needsKey} onClick={() => sendTestMessage("daily")}>ส่ง LINE จริง · รายงานประจำวัน</Button>
+        <Button disabled={isSending} onClick={() => sendTestMessage("warning")}>ส่ง LINE จริง · เฝ้าระวัง</Button>
+        <Button disabled={isSending} onClick={() => sendTestMessage("overflow")}>ส่ง LINE จริง · วิกฤต</Button>
+        <Button disabled={isSending} onClick={() => sendTestMessage("daily")}>ส่ง LINE จริง · รายงานประจำวัน</Button>
       </div>
       {isSending && <p className="panel-note" role="status">กำลังส่งข้อความไปยัง LINE…</p>}
       {feedback?.status === "error" && <p className="data-notice" role="alert">{feedback.message}</p>}
@@ -344,7 +322,12 @@ export default function SimulationTestPage() {
       </p>
       {error && <p className="data-notice" role="alert">{error}</p>}
       <LinePreviewPanel onPreview={runTest} isRunning={isRunning} flexMessage={result?.flexMessage} />
-      <LiveLineTestPanel />
+      {hostedBuild ? (
+        <Panel title="2. ส่งประกาศถึงเพื่อนใน LINE">
+          <p className="panel-note">เปิด LINE Official Account Manager เลือกบัญชี BimClub แล้วสร้างบรอดแคสต์ถึงเพื่อนทั้งหมด</p>
+          <a className="button" href="https://manager.line.biz/" target="_blank" rel="noopener">เปิด LINE Official Account Manager</a>
+        </Panel>
+      ) : <LiveLineTestPanel />}
       <Panel title="ทดสอบ API และสถานการณ์น้ำ">
         <div className="simulation-test-actions">
           <Button variant="primary" disabled={isRunning} onClick={() => runTest("all")}>ทดสอบครบทุกขั้น</Button>

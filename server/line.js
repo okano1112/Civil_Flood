@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 
 const ALERT_PATH = "/api/alerts/line";
 const LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push";
+const LINE_BROADCAST_URL = "https://api.line.me/v2/bot/message/broadcast";
 const TARGET_ID = /^[UCR][0-9a-f]{32}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BODY_BYTES = 32 * 1024;
@@ -45,19 +46,26 @@ async function isMonthlyQuotaError(body) {
   }
 }
 
-export function createLineSender(env = process.env, { requestLine = fetch, timeoutMs = 10_000, dryRun = false } = {}) {
+export function createLineSender(env = process.env, {
+  requestLine = fetch, timeoutMs = 10_000, dryRun = false, delivery = "push",
+} = {}) {
   const token = env.LINE_CHANNEL_ACCESS_TOKEN?.trim();
   const target = env.LINE_TARGET_ID?.trim() ?? "";
-  if (!dryRun && (!token || !TARGET_ID.test(target))) return null;
+  if (delivery !== "push" && delivery !== "broadcast") return null;
+  const isBroadcast = delivery === "broadcast";
+  if (!dryRun && (!token || (!isBroadcast && !TARGET_ID.test(target)))) return null;
+  const endpoint = isBroadcast ? LINE_BROADCAST_URL : LINE_PUSH_URL;
 
   return async function sendLine(message, retryKey) {
     if (dryRun) return { kind: "dry-run" };
     if (typeof message !== "string" && message?.type !== "flex") throw new TypeError("Expected LINE text or Flex message");
     const lineMessage = typeof message === "string" ? { type: "text", text: message } : message;
+    const payload = { messages: [lineMessage] };
+    if (!isBroadcast) payload.to = target;
     const signal = AbortSignal.timeout(timeoutMs);
     let result;
     try {
-      result = await requestLine(LINE_PUSH_URL, {
+      result = await requestLine(endpoint, {
         method: "POST",
         redirect: "error",
         signal,
@@ -66,7 +74,7 @@ export function createLineSender(env = process.env, { requestLine = fetch, timeo
           "Content-Type": "application/json",
           "X-Line-Retry-Key": retryKey,
         },
-        body: JSON.stringify({ to: target, messages: [lineMessage] }),
+        body: JSON.stringify(payload),
       });
     } catch {
       return { kind: signal.aborted ? "timeout" : "network" };
