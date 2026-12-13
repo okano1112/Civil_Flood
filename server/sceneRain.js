@@ -1,14 +1,18 @@
-import { REFRESH_MS } from "../src/config.js";
+import { MONITORING_POLL_MS } from "../src/config.js";
 import { BANGKOK_RAIN } from "../src/data-sources.js";
 import { numberOrNull } from "../src/data/adapters.js";
-import { retryAfterMs } from "../src/data/http.js";
 import { SCENE_RAIN_PATH, SCENE_RAIN_SITES } from "../src/lib/sceneRain.js";
+import { fetchProviderJson, ProviderError } from "./providers/http.js";
+import { createCache } from "./services/cache.js";
+import { retryDeadline } from "./services/sourceManager.js";
+import { parseObservationTime } from "./services/validation.js";
 
 const BMA_UPDATE_URL = new URL(BANGKOK_RAIN.apiUrl);
+const FRESH_MS = 15 * 60_000;
 
 function observation(row, now) {
-  if (row?.adjust !== 1 || row.status === 0 || typeof row.site_timestamp !== "string") return null;
-  const measuredAt = Number(/^\/Date\((\d+)\)\/$/.exec(row.site_timestamp)?.[1]);
+  if (row?.adjust !== 1 || row.status === 0) return null;
+  const measuredAt = Date.parse(parseObservationTime(row.site_timestamp));
   const mm = numberOrNull(row.rf5min);
   return Number.isFinite(measuredAt) && measuredAt <= now && mm !== null && mm >= 0
     ? { measuredAt, mm }
@@ -24,32 +28,27 @@ function sendJson(response, status, body, headers) {
   }).end(JSON.stringify(body));
 }
 
-export function createSceneRainApi({ request = fetch, now = Date.now } = {}) {
-  let cached;
-  let pending;
+export function createSceneRainApi({ request = fetch, now = Date.now, log } = {}) {
+  const cache = createCache({ maxEntries: 1, now });
+  let failure;
 
   async function loadObservations() {
-    // The public map uses this read-only POST to refresh all rain gauges.
-    const upstream = await request(BMA_UPDATE_URL, {
-      method: "POST",
-      body: "",
-      redirect: "error",
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(12_000),
-    });
-    if (upstream.status === 429) {
-      const receivedAt = now();
-      const delay = retryAfterMs(upstream.headers.get("Retry-After"), receivedAt);
-      return { status: 429, expiresAt: receivedAt + Math.max(delay, REFRESH_MS) };
+    if (failure?.retryAt > now()) throw failure;
+    try {
+      const entry = await fetchProviderJson(BMA_UPDATE_URL, { method: "POST", request, now, log, provider: "bma-rain" });
+      if (!Array.isArray(entry.payload)) throw new ProviderError("invalid_structure");
+      const observations = Object.fromEntries(Object.entries(SCENE_RAIN_SITES).map(([site, station]) => [
+        site, entry.upstreamStale ? null : observation(entry.payload.find((row) => row?.rain_code === station.code), entry.receivedAt),
+      ]));
+      const result = { observations, cacheUntil: Math.min(entry.cacheUntil, entry.receivedAt + MONITORING_POLL_MS) };
+      if (entry.cacheAllowed) cache.set("scene-rain", result, result.cacheUntil);
+      failure = undefined;
+      return result;
+    } catch (error) {
+      const attempts = (failure?.attempts ?? 0) + 1;
+      failure = Object.assign(error, { attempts, retryAt: retryDeadline(error, now(), attempts) });
+      throw failure;
     }
-    if (!upstream.ok) throw new Error("BMA rainfall request failed");
-    const rows = await upstream.json();
-    if (!Array.isArray(rows)) throw new Error("Invalid BMA rainfall response");
-    const receivedAt = now();
-    const observations = Object.fromEntries(Object.entries(SCENE_RAIN_SITES).map(([site, station]) => [
-      site, observation(rows.find((row) => row?.rain_code === station.code), receivedAt),
-    ]));
-    return { status: 200, observations, expiresAt: receivedAt + REFRESH_MS };
   }
 
   return async function sceneRainApi(incoming, outgoing, next) {
@@ -59,32 +58,20 @@ export function createSceneRainApi({ request = fetch, now = Date.now } = {}) {
     if (incoming.method !== "GET") {
       return sendJson(outgoing, 405, { error: "Method not allowed" }, { Allow: "GET" });
     }
-
     const site = url.searchParams.get("site");
     if (url.searchParams.size !== 1 || !Object.hasOwn(SCENE_RAIN_SITES, site)) {
       return sendJson(outgoing, 400, { error: "Unknown rain monitoring site" });
     }
-
     try {
-      let entry = cached;
-      if (!entry || entry.expiresAt <= now()) {
-        if (!pending) {
-          pending = loadObservations().then((loaded) => {
-            cached = loaded;
-            return loaded;
-          }).finally(() => { pending = undefined; });
-        }
-        entry = await pending;
-      }
-      if (entry.status === 429) {
-        const retryAfter = Math.max(0, Math.ceil((entry.expiresAt - now()) / 1000));
-        return sendJson(outgoing, 429, { error: "BMA rainfall requests are rate limited" }, { "Retry-After": String(retryAfter) });
-      }
-      const maxAge = Math.max(0, Math.floor((entry.expiresAt - now()) / 1000));
-      return sendJson(outgoing, 200, { observation: entry.observations[site] }, { "Cache-Control": `public, max-age=${maxAge}` });
+      const entry = cache.get("scene-rain") ?? await cache.singleFlight("scene-rain", loadObservations);
+      const reading = entry.observations[site];
+      const maxAge = reading ? Math.floor((Math.min(entry.cacheUntil, reading.measuredAt + FRESH_MS) - now()) / 1000) : 0;
+      const headers = maxAge > 0 ? { "Cache-Control": `public, max-age=${maxAge}` } : undefined;
+      return sendJson(outgoing, 200, { observation: reading }, headers);
     } catch (error) {
-      const status = error.name === "TimeoutError" ? 504 : 502;
-      return sendJson(outgoing, status, { error: "BMA rainfall connection failed" });
+      const status = error.status === 429 ? 429 : error.reason === "timeout" ? 504 : 502;
+      const headers = error.retryAt > now() ? { "Retry-After": String(Math.ceil((error.retryAt - now()) / 1000)) } : undefined;
+      return sendJson(outgoing, status, { error: "BMA rainfall data unavailable" }, headers);
     }
   };
 }

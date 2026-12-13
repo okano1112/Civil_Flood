@@ -29,7 +29,9 @@ test("loads both configured gauges from one shared live BMA request and preserve
       requested += 1;
       assert.equal(url.href, "https://weather.bangkok.go.th/rain/PageMap/GetDataForUpdate");
       assert.equal(options.method, "POST");
-      return Response.json([gauge("RF.BKA.02", 0.5), gauge("RF.PNK.03", 0)]);
+      return Response.json([gauge("RF.BKA.02", 0.5), gauge("RF.PNK.03", 0)], {
+        headers: { "Cache-Control": "public, max-age=60" },
+      });
     },
   });
   const [canal, river] = await Promise.all([call(api, "canal"), call(api, "river")]);
@@ -88,4 +90,30 @@ test("rain animation requires a fresh positive 5-minute observation", () => {
   assert.equal(sceneRainStatus(query(now + minute, 2), now).kind, "unavailable");
   assert.equal(sceneRainStatus(query(now, null), now).kind, "unavailable");
   assert.equal(sceneRainStatus({ ...wet, isError: true }, now).kind, "unavailable");
+});
+
+test("BMA private or stale responses cannot be cached publicly by the scene route", async () => {
+  let requested = 0;
+  const api = createSceneRainApi({
+    now: () => now,
+    request: async () => {
+      requested++;
+      return Response.json([gauge("RF.BKA.02", 1)], {
+        headers: { "Cache-Control": "private, max-age=60" },
+      });
+    },
+  });
+  assert.equal((await call(api, "canal")).headers["Cache-Control"], "no-store");
+  assert.equal((await call(api, "canal")).headers["Cache-Control"], "no-store");
+  assert.equal(requested, 2);
+
+  const staleApi = createSceneRainApi({
+    now: () => now,
+    request: async () => Response.json([gauge("RF.BKA.02", 1)], {
+      headers: { "Cache-Control": "public, max-age=60", "X-Cache": "STALE" },
+    }),
+  });
+  const stale = await call(staleApi, "canal");
+  assert.equal(stale.headers["Cache-Control"], "no-store");
+  assert.equal(stale.body.observation, null);
 });

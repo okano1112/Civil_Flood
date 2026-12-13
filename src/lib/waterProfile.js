@@ -42,6 +42,13 @@ function compareWithBank(waterLevel, bank) {
   return { kind, distance };
 }
 
+export function getCanalBank({ bankLevel, leftBankLevel, rightBankLevel } = {}) {
+  if (isNumber(bankLevel)) return { bank: bankLevel, bankLabel: "ตลิ่ง" };
+  if (isNumber(leftBankLevel)) return { bank: leftBankLevel, bankLabel: "ตลิ่งซ้าย" };
+  if (isNumber(rightBankLevel)) return { bank: rightBankLevel, bankLabel: "ตลิ่งขวา" };
+  return { bank: null, bankLabel: "ตลิ่ง" };
+}
+
 export function buildWaterProfile(station) {
   const waterLevel = station?.waterLevel;
   if (!isNumber(waterLevel)) return null;
@@ -64,4 +71,30 @@ export function buildWaterProfile(station) {
     references,
     scale: makeScale([waterLevel, ...kindsByValue.keys()]),
   };
+}
+
+export function layoutWaterProfileLabels(markers, { top, bottom, gap }) {
+  const sorted = [...markers].sort((a, b) => a.y - b.y);
+  const spacing = Math.min(gap, (bottom - top) / Math.max(1, sorted.length - 1));
+  let nextTop = top;
+
+  const labels = sorted.map((marker, index) => {
+    // Reserve room below for the remaining labels. Keep every leader on its original elevation.
+    const lastAvailableY = bottom - (sorted.length - index - 1) * spacing;
+    const labelY = Math.min(lastAvailableY, Math.max(nextTop, marker.y));
+    nextTop = labelY + spacing;
+    return { ...marker, labelY };
+  });
+
+  let nextBottom = bottom;
+  for (let index = labels.length - 1; index >= 0; index--) {
+    const label = labels[index];
+    const firstAvailableY = top + index * spacing;
+    const upwardY = Math.max(firstAvailableY, Math.min(nextBottom, label.y));
+    // Average the two valid layouts so a cluster expands on both sides of its true levels.
+    label.labelY = (label.labelY + upwardY) / 2;
+    nextBottom = upwardY - spacing;
+  }
+
+  return labels;
 }

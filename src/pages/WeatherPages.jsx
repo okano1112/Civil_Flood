@@ -1,25 +1,26 @@
 import { ExternalLink, Wind } from "lucide-react";
 import { CAMPUS, MONITORING, WINDY_ENABLED } from "@/config";
 import { WINDY } from "@/data-sources";
-import { useRain } from "@/data/queries";
-import { distanceKm, formatDate, formatNumber, isNumber } from "@/lib/format";
-import { Attribution, DataNotice, EmptyState, PageHeading, Panel, QueryState, isStaleReading } from "@/components/Monitoring";
+import { nearbyRainfall, useDashboard } from "@/data/dashboard";
+import { formatDate, formatNumber, isNumber } from "@/lib/format";
+import { Attribution, EmptyState, LiveDataNotice, PageHeading, Panel, QueryState } from "@/components/Monitoring";
 
 export function RainfallPage() {
-  const query = useRain();
-  const stations = (query.data?.value.stations ?? [])
-    .filter(({ lat, lng }) => lat !== null && lng !== null)
-    .map((station) => ({ ...station, distance: distanceKm(CAMPUS, station) }))
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, MONITORING.nearbyRainCount);
+  const { query, snapshot } = useDashboard();
+  const stations = nearbyRainfall(snapshot?.rainfall, CAMPUS);
+  const available = stations.filter(({ dataStatus }) => dataStatus !== "unavailable");
+  const freshness = available.some(({ dataStatus }) => dataStatus === "fresh")
+    ? (stations.every(({ dataStatus }) => dataStatus === "fresh") ? "fresh" : "partial")
+    : "stale";
   return (
     <div className="page-stack">
       <PageHeading title="ปริมาณฝน">ฝนสะสมจากสถานีตรวจวัดบริเวณมหาวิทยาลัยศรีปทุม</PageHeading>
       <Panel title={`สถานีฝน ${MONITORING.nearbyRainCount} อันดับที่อยู่ใกล้ SPU`}>
-        <DataNotice query={query} minutes={MONITORING.rainStaleMinutes} />
-        {stations.length === 0 ? <QueryState query={query} emptyTitle="ไม่มีข้อมูลจากสถานีฝนในบริเวณนี้" /> : (
+        {available.length > 0 && <LiveDataNotice query={query} status={freshness} />}
+        {available.length === 0 ? <QueryState query={query} emptyTitle="ไม่มีข้อมูลฝนล่าสุดจากสถานีในบริเวณนี้" /> : (
           <>
-            <p className="panel-note">ข้อมูลต้นทางล่าสุด {formatDate(query.data.value.summary.latestAt)} · เวลาไทย</p>
+            <p className="panel-note">เวลาตรวจวัดล่าสุด {formatDate(Math.max(...available.map(({ measuredAt }) => measuredAt)))} · เวลาไทย</p>
+            {isNumber(snapshot.lastRainUpdate) && <p className="panel-note">รับข้อมูลสำเร็จล่าสุด {formatDate(snapshot.lastRainUpdate)} · เวลาไทย</p>}
             <div className="table-scroll" tabIndex={0} aria-label="ตารางปริมาณฝน เลื่อนแนวนอนเพื่อดูคอลัมน์เพิ่มเติม">
               <table className="data-table">
                 <thead><tr>
@@ -36,7 +37,8 @@ export function RainfallPage() {
                       ))}
                       <td>
                         {formatDate(station.measuredAt)}
-                        {isStaleReading(query, station.measuredAt, MONITORING.rainStaleMinutes) && <small className="old-text">ข้อมูลเก่า</small>}
+                        {station.dataStatus === "stale" && <small className="old-text">ข้อมูลเก่า</small>}
+                        {station.dataStatus === "unavailable" && <small>ยังไม่มีข้อมูลฝนล่าสุด</small>}
                         {station.online === false && <small>สถานีหยุดส่งข้อมูล</small>}
                       </td>
                     </tr>
@@ -46,7 +48,7 @@ export function RainfallPage() {
             </div>
           </>
         )}
-        <Attribution extra />
+        <Attribution extra source={snapshot?.rainfallSource ?? "popnix"} />
       </Panel>
     </div>
   );

@@ -120,7 +120,7 @@
   font-weight: 650;
   white-space: nowrap;
 }
-.waterway-controls button:hover { background: var(--pink-soft); border-color: var(--primary); }
+.waterway-controls button:hover { background: var(--primary-soft); border-color: var(--primary); }
 
 .waterway-profile-details summary { min-height: 2.75rem; padding-block: 0.55rem; cursor: pointer; font-weight: 750; }
 .waterway-profile-details[open] summary { margin-bottom: 1rem; }

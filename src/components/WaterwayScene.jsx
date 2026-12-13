@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { Clock3, CloudRain, Moon, Pause, Play, Sun } from "lucide-react";
 import { BANGKOK_RAIN } from "@/data-sources";
 import { isDaylight } from "@/lib/daylight";
-import { formatDate, formatNumber, isNumber } from "@/lib/format";
+import { elevationUnit, formatDate, formatNumber, isNumber } from "@/lib/format";
 import { buildWaterProfile } from "@/lib/waterProfile";
 import { RainSurfaceRipples, WaterSceneRain } from "./WaterSceneRain";
 import { WaterwayBackdrop } from "./WaterwayBackdrop";
@@ -142,10 +142,10 @@ function WaterwayDrawing({ profile, bank, river, day, raining, moving }) {
   );
 }
 
-function BankComparison({ comparison }) {
+function BankComparison({ comparison, label }) {
   if (!comparison) return null;
-  if (comparison.kind === "level") return <p>ระดับน้ำเสมอตลิ่ง</p>;
-  return <p>{comparison.kind === "below" ? "ต่ำกว่าตลิ่ง" : "สูงกว่าตลิ่ง"} <strong>{formatNumber(comparison.distance)} ม.</strong></p>;
+  if (comparison.kind === "level") return <p>ระดับน้ำเสมอ{label}</p>;
+  return <p>{comparison.kind === "below" ? "ต่ำกว่า" : "สูงกว่า"}{label} <strong>{formatNumber(comparison.distance)} ม.</strong></p>;
 }
 
 function RainReading({ rain }) {
@@ -167,18 +167,22 @@ export function WaterwayScene({ station, river = false, rain, now }) {
   const profile = buildWaterProfile({ waterLevel: station.waterLevel, bank: station.bank });
   const raining = rain?.isRaining === true;
   const canMove = Boolean(profile) || raining;
+  const unit = elevationUnit(station);
+  const bankLabel = station.bankLabel ?? "ตลิ่ง";
+  const reportedBank = station.bankLevel ?? station.leftBankLevel ?? station.rightBankLevel;
+  const stale = station.dataStatus === "stale";
 
   return (
     <figure className="waterway-scene">
       <div className="waterway-heading">
         <div>
-          <h2>ระดับน้ำเทียบตลิ่ง</h2>
+          <h2>{isNumber(station.bank) ? `ระดับน้ำเทียบ${bankLabel}` : "ระดับน้ำตรวจวัด"}</h2>
           <p className="waterway-date"><Clock3 size={16} aria-hidden="true" /> {isNumber(station.measuredAt) ? `ตรวจวัด ${formatDate(station.measuredAt)} น.` : "ไม่มีเวลาตรวจวัด"}</p>
         </div>
         <div className="waterway-reading">
-          {profile ? <p><strong className="waterway-value">{formatNumber(profile.waterLevel)}</strong> ม.รทก.</p> : <p className="waterway-missing">ไม่มีข้อมูลระดับน้ำ</p>}
+          {profile ? <p><strong className="waterway-value">{formatNumber(profile.waterLevel)}</strong> {unit}</p> : <p className="waterway-missing">ไม่มีข้อมูลระดับน้ำ</p>}
           {station.online === false && <p className="waterway-outage">สถานีหยุดส่งข้อมูล</p>}
-          <BankComparison comparison={profile?.bankComparison} />
+          {stale ? <p className="waterway-outage">ข้อมูลเก่า</p> : <BankComparison comparison={profile?.bankComparison} label={bankLabel} />}
         </div>
       </div>
       <WaterwayDrawing profile={profile} bank={station.bank} river={river} day={day} raining={raining} moving={canMove && !paused} />
@@ -186,10 +190,12 @@ export function WaterwayScene({ station, river = false, rain, now }) {
         <div>
           <div className="waterway-legend">
             {profile && <span><i aria-hidden="true" /> ระดับน้ำ</span>}
-            {isNumber(station.bank) ? <span><i className="waterway-bank-mark" aria-hidden="true" /> ตลิ่ง {formatNumber(station.bank)} ม.รทก.</span> : <span>ไม่มีข้อมูลระดับตลิ่ง</span>}
+            {isNumber(reportedBank) ? (
+              <span>{isNumber(station.bank) && <i className="waterway-bank-mark" aria-hidden="true" />} {bankLabel} {formatNumber(reportedBank)} {unit}</span>
+            ) : <span>ไม่มีข้อมูลระดับตลิ่ง</span>}
           </div>
           <RainReading rain={rain} />
-          <p>ภาพประกอบพื้นที่และการเคลื่อนไหวของคลื่น · ม.รทก. คือเมตรเทียบระดับน้ำทะเลปานกลาง</p>
+          <p>ภาพประกอบพื้นที่และการเคลื่อนไหวของคลื่น · {station.verticalDatum === "MSL" ? "ม.รทก. คือเมตรเทียบระดับน้ำทะเลปานกลาง" : "ต้นทางไม่ระบุระดับอ้างอิง"}</p>
         </div>
         <div className="waterway-controls">
           <span className="waterway-live-state">

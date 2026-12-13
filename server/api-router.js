@@ -1,0 +1,43 @@
+import { POPNIX_RELAY_PATH } from "../src/data-sources.js";
+import { SCENE_RAIN_PATH } from "../src/lib/sceneRain.js";
+import { createAlertCheckApi } from "./alerts/check-api.js";
+import { createLineAlertApi } from "./line.js";
+import { createMonitoringApi } from "./monitoring-api.js";
+import { createMonitoringService } from "./monitoring.js";
+import { createPopnixClient } from "./providers/popnix.js";
+import { createRainForecast } from "./providers/rainForecast.js";
+import { createPopnixRelay } from "./popnix.js";
+import { createSceneRainApi } from "./sceneRain.js";
+
+export function createApiRouter({ env = process.env, request, now = Date.now } = {}) {
+  const log = env.MONITORING_LOG === "off" ? undefined : (event) => console.info(JSON.stringify(event));
+  // Keep one POPNIX client for both the dashboard and the old map routes.
+  const popnixClient = createPopnixClient({ request, now, log });
+  const service = createMonitoringService({ env, request, now, log, popnixClient });
+  const monitoringApi = createMonitoringApi(service, now);
+  const popnixApi = createPopnixRelay({ client: popnixClient, now });
+  const sceneRainApi = createSceneRainApi({ request, now, log });
+  const lineApi = createLineAlertApi(env);
+  const getForecast = env.ALERT_RAIN_FORECAST_ENABLED === "true" ? createRainForecast({ request, now }) : undefined;
+  const alertCheckApi = createAlertCheckApi(env, { getWater: service.getWater, getForecast, now });
+
+  function routeOtherApi(incoming, outgoing, next) {
+    const path = incoming.url.split("?", 1)[0];
+    if (path.startsWith(`${POPNIX_RELAY_PATH}/`)) return popnixApi(incoming, outgoing, next);
+    if (path.startsWith(SCENE_RAIN_PATH)) return sceneRainApi(incoming, outgoing, next);
+    if (path === "/api/alerts/line") return lineApi(incoming, outgoing, next);
+    if (path === "/api/alerts/check") return alertCheckApi(incoming, outgoing, next);
+    return next();
+  }
+
+  return async function apiRouter(incoming, outgoing, next) {
+    try {
+      if (!incoming.url?.startsWith("/api/")) return await next();
+
+      return await monitoringApi(incoming, outgoing, () => routeOtherApi(incoming, outgoing, next));
+    } catch {
+      if (!outgoing.headersSent) outgoing.writeHead(500, { "Cache-Control": "no-store" });
+      outgoing.end();
+    }
+  };
+}

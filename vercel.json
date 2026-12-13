@@ -4,15 +4,22 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "build": {
-    "env": { "NODEJS_HELPERS": "0" }
+    "env": {
+      "NODEJS_HELPERS": "0"
+    }
   },
   "functions": {
-    "api/**/*.js": { "maxDuration": 20 }
+    "api/**/*.js": {
+      "maxDuration": 20
+    }
   },
   "rewrites": [
     {
-      "source": "/((?!api(?:/|$)|assets(?:/|$)).*)",
+      "source": "/((?!api(?:/|$)|assets(?:/|$)|line(?:/|$)|(?:bimclub-logo|spu-logo)\\.png$).*)",
       "destination": "/index.html"
     }
+  ],
+  "regions": [
+    "sin1"
   ]
 }

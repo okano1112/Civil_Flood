@@ -5,6 +5,7 @@ import { CAMPUS, MONITORING } from "@/config";
 import { OPENSTREETMAP, POPNIX_PAGES } from "@/data-sources";
 import { useOverview, useRiver, useRoads } from "@/data/queries";
 import { formatDate, formatNumber, isNumber } from "@/lib/format";
+import { useSceneClock } from "@/lib/useSceneClock";
 import { Attribution, DataNotice, PageHeading, Panel, QueryState, StationStatus, isStaleReading } from "@/components/Monitoring";
 
 const layers = [
@@ -14,14 +15,17 @@ const layers = [
 ];
 const colors = { water: "#1679bc", river: "#008266", roads: "#bd6419" };
 
-function StationMarker({ station, layer, query }) {
+function StationMarker({ station, layer, query, now }) {
   const road = layer === "roads";
   const value = road ? station.depth : station.waterLevel;
   const unit = road ? "ซม." : "ม.รทก.";
-  const staleMinutes = layer === "water" ? MONITORING.canalStaleMinutes : road ? 30 : 60;
-  const stale = isStaleReading(query, station.measuredAt, staleMinutes);
+  const staleMinutes = layer === "water" ? MONITORING.canalStaleMinutes : road ? 30 : MONITORING.riverStaleMinutes;
+  const displayMinutes = layer === "river" ? 120 : 60;
+  const hasMeasurement = isNumber(value) && value !== -99 && isNumber(station.measuredAt) && station.measuredAt <= now
+    && now - station.measuredAt < displayMinutes * 60_000;
   const prefix = road && station.group === 2 && value === 20 ? "อย่างน้อย " : "";
   const hasSourceOutage = station.level === "off" || station.online === false;
+  const stale = hasSourceOutage || isStaleReading(query, station.measuredAt, staleMinutes, now);
 
   return (
     <CircleMarker
@@ -33,10 +37,10 @@ function StationMarker({ station, layer, query }) {
       <Popup>
         <div className="map-popup">
           <strong>{station.name}</strong>
-          <span>{isNumber(value) ? `${prefix}${formatNumber(value, road ? 0 : 2)} ${unit}` : "ไม่มีข้อมูล"}</span>
+          <span>{hasMeasurement ? `${prefix}${formatNumber(value, road ? 0 : 2)} ${unit}` : "ไม่มีข้อมูลล่าสุด"}</span>
           {hasSourceOutage && <span>สถานีหยุดส่งข้อมูล</span>}
-          {layer === "water" && <StationStatus station={station} />}
-          {stale && <span className="status-pill status-warning">ข้อมูลเก่า</span>}
+          {layer === "water" && hasMeasurement && <StationStatus station={station} stale={stale} />}
+          {hasMeasurement && stale && <span className="status-pill status-warning">ข้อมูลเก่า</span>}
           <span>ตรวจวัดเมื่อ {formatDate(station.measuredAt)}</span>
           {station.agency && <span>หน่วยงาน {station.agency}</span>}
         </div>
@@ -47,6 +51,7 @@ function StationMarker({ station, layer, query }) {
 
 export default function MapPage() {
   const [layer, setLayer] = useState("water");
+  const now = useSceneClock();
   const overview = useOverview(layer === "water");
   const river = useRiver(layer === "river");
   const roads = useRoads(layer === "roads");
@@ -79,7 +84,7 @@ export default function MapPage() {
               <Tooltip>{CAMPUS.name}</Tooltip>
               <Popup>{CAMPUS.name} · จุดอ้างอิง</Popup>
             </CircleMarker>
-            {stations.map((station) => <StationMarker key={station.id ?? station.code} station={station} layer={layer} query={query} />)}
+            {stations.map((station) => <StationMarker key={station.id ?? station.code} station={station} layer={layer} query={query} now={now} />)}
           </MapContainer>
           <div className="map-legend" aria-label="คำอธิบายสัญลักษณ์บนแผนที่">
             <span><i style={{ "--legend-color": "#ac225f" }} /> มหาวิทยาลัยศรีปทุม</span>

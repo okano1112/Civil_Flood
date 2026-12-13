@@ -1,19 +1,17 @@
 import { ExternalLink } from "lucide-react";
 import { MONITORING } from "@/config";
 import { POPNIX_PAGES } from "@/data-sources";
-import { selectRiverStation } from "@/data/adapters";
-import { useRiver } from "@/data/queries";
+import { useDashboard } from "@/data/dashboard";
 import { useSceneRain } from "@/data/sceneRain";
-import { useSceneClock } from "@/lib/useSceneClock";
-import { Attribution, DataNotice, PageHeading, Panel, QueryState } from "@/components/Monitoring";
+import { formatDate, isNumber } from "@/lib/format";
+import { Attribution, LiveDataNotice, PageHeading, Panel, QueryState } from "@/components/Monitoring";
 import { WaterwayScene } from "@/components/WaterwayScene";
 
 export function RiverPage() {
-  const query = useRiver();
+  const { query, snapshot, now } = useDashboard();
   const { river, name } = MONITORING.riverStation;
-  const station = selectRiverStation(query.data?.value.stations);
-  const now = useSceneClock();
-  const rain = useSceneRain(station ? "river" : null);
+  const station = snapshot?.river;
+  const rain = useSceneRain(station ? "river" : null, now);
 
   return (
     <div className="page-stack">
@@ -29,8 +27,9 @@ export function RiverPage() {
       </PageHeading>
       {station ? (
         <>
-          <DataNotice query={query} measuredAt={station.measuredAt} minutes={MONITORING.riverStaleMinutes} />
+          <LiveDataNotice query={query} status={station.dataStatus} />
           <WaterwayScene station={station} rain={rain} now={now} river />
+          {isNumber(station.fetchedAt) && <p className="small-text">รับข้อมูลสำเร็จล่าสุด {formatDate(station.fetchedAt)} · เวลาไทย</p>}
         </>
       ) : (
         <Panel title="ระดับน้ำล่าสุด">

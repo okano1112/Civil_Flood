@@ -1,9 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { MONITORING, REFRESH_MS } from "../config.js";
+import { MONITORING, MONITORING_POLL_MS, REFRESH_MS } from "../config.js";
 import { findPopnixEndpoint, POPNIX_API } from "../data-sources.js";
-import { adaptHistory, adaptOverview, adaptRain, adaptRiver, adaptRoads } from "./adapters.js";
+import { adaptOverview, adaptRiver, adaptRoads } from "./adapters.js";
 import { readLastKnown, storeLastKnown } from "./cache.js";
 import { fetchPopnix, shouldRetry } from "./popnix.js";
+
+function mapRefreshMs(query) {
+  const refreshFromServer = query.state.data?.refreshMs ?? REFRESH_MS;
+  return Math.max(MONITORING_POLL_MS, refreshFromServer);
+}
 
 export function popnixQueryOptions({ path, params = {}, adapt, enabled = true, hasMeasurements }) {
   // ใช้คีย์เดิมเพื่อให้ยังอ่านข้อมูลที่บันทึกก่อนเปลี่ยน URL ได้
@@ -38,9 +43,13 @@ export function popnixQueryOptions({ path, params = {}, adapt, enabled = true, h
     initialData: enabled ? () => readLastKnown(cacheKey) : undefined,
     initialDataUpdatedAt: 0,
     networkMode: "always",
-    staleTime: (query) => query.state.data?.refreshMs ?? REFRESH_MS,
-    refetchInterval: (query) => Math.max(query.state.data?.refreshMs ?? REFRESH_MS, (query.state.error?.retryAt ?? 0) - Date.now()),
-    refetchOnWindowFocus: true,
+    staleTime: mapRefreshMs,
+    refetchInterval: (query) => {
+      const retryAt = query.state.error?.retryAt ?? 0;
+      return Math.max(mapRefreshMs(query), retryAt - Date.now());
+    },
+    refetchOnWindowFocus: false,
+    refetchIntervalInBackground: false,
     refetchOnReconnect: true,
     retry: shouldRetry,
     retryDelay: 5_000,
@@ -53,9 +62,14 @@ function usePopnixQuery(options) {
   if (!result.isError) return result;
   if (result.data && options.hasMeasurements(result.data.value)) return result;
 
-  const lastKnown = readLastKnown(queryOptions.queryKey[1]);
+  const [, cacheKey] = queryOptions.queryKey;
+  const lastKnown = readLastKnown(cacheKey);
   if (!lastKnown) return result;
   return { ...result, data: lastKnown };
+}
+
+function hasWaterLevel({ stations }) {
+  return stations.some((station) => station.waterLevel !== null);
 }
 
 export function useOverview(enabled = true) {
@@ -64,26 +78,7 @@ export function useOverview(enabled = true) {
     params: { w: MONITORING.comparisonMinutes },
     adapt: adaptOverview,
     enabled,
-    hasMeasurements: ({ stations }) => stations.some((station) => station.waterLevel !== null),
-  });
-}
-
-export function useHistory(id, hours) {
-  return usePopnixQuery({
-    path: POPNIX_API.history.path,
-    params: { id, h: hours },
-    adapt: (payload) => adaptHistory(payload, id, hours),
-    enabled: id !== null,
-    hasMeasurements: ({ points }) => points.some((point) => point.waterLevel !== null),
-  });
-}
-
-export function useRain(enabled = true) {
-  return usePopnixQuery({
-    path: POPNIX_API.rain.path,
-    adapt: adaptRain,
-    enabled,
-    hasMeasurements: ({ stations }) => stations.some((station) => station.hour1 !== null || station.hour3 !== null || station.hour24 !== null),
+    hasMeasurements: hasWaterLevel,
   });
 }
 
@@ -92,7 +87,7 @@ export function useRiver(enabled = true) {
     path: POPNIX_API.river.path,
     adapt: adaptRiver,
     enabled,
-    hasMeasurements: ({ stations }) => stations.some((station) => station.waterLevel !== null),
+    hasMeasurements: hasWaterLevel,
   });
 }
 

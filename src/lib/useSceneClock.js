@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
 const MINUTE_MS = 60_000;
+const NO_DEADLINES = [];
 
-export function useSceneClock() {
+export function useSceneClock(deadlines = NO_DEADLINES) {
   const [now, setNow] = useState(Date.now);
 
   useEffect(() => {
@@ -11,7 +12,8 @@ export function useSceneClock() {
       clearTimeout(timer);
       const time = Date.now();
       setNow(time);
-      timer = window.setTimeout(update, MINUTE_MS - time % MINUTE_MS);
+      const nextDeadline = deadlines.find((deadline) => deadline > time) ?? Infinity;
+      timer = window.setTimeout(update, Math.min(MINUTE_MS - time % MINUTE_MS, nextDeadline - time));
     }
 
     update();
@@ -22,7 +24,7 @@ export function useSceneClock() {
       window.removeEventListener("focus", update);
       document.removeEventListener("visibilitychange", update);
     };
-  }, []);
+  }, [deadlines]);
 
   return now;
 }

@@ -1,8 +1,7 @@
 import { useId, useState } from "react";
 import { CloudRain, MoveVertical, Pause, Play } from "lucide-react";
-import { useRain } from "@/data/queries";
-import { formatDate, formatNumber, isNumber } from "@/lib/format";
-import { buildWaterProfile } from "@/lib/waterProfile";
+import { elevationUnit, formatDate, formatNumber, isNumber } from "@/lib/format";
+import { buildWaterProfile, layoutWaterProfileLabels } from "@/lib/waterProfile";
 import { getProfileRain } from "@/lib/waterProfileRain";
 import { EmptyState } from "./Monitoring";
 import { Button } from "./ui/button";
@@ -10,7 +9,9 @@ import { RainSurfaceRipples, WaterSceneRain } from "./WaterSceneRain";
 
 const PLOT = { left: 67, right: 599, top: 39, bottom: 307 };
 const CHANNEL = { leftBank: 150, rightBank: 489, leftBed: 221, rightBed: 416 };
-const GAP_X = 555;
+const GAP_X = 311;
+const LABEL = { anchor: 343, left: 373, right: 590, height: 30, top: 35, bottom: 290, gap: 34 };
+const WATER_LEVEL_STROKE = "#83e4fc";
 const REFERENCES = {
   bank: { label: "ตลิ่ง", stroke: "#a4c5c4", mark: "#526879" },
   warning: { label: "เฝ้าระวัง", stroke: "#f9c078", mark: "#985216" },
@@ -26,6 +27,10 @@ function referenceStyle({ kinds }) {
   if (kinds.includes("critical")) return REFERENCES.critical;
   if (kinds.includes("warning")) return REFERENCES.warning;
   return REFERENCES[kinds[0]];
+}
+
+function referenceLabel(kind, bankLabel) {
+  return kind === "bank" ? bankLabel : REFERENCES[kind].label;
 }
 
 function plotY(value, { min, max }) {
@@ -60,11 +65,28 @@ function CanalSky({ skyId, boundsId }) {
   );
 }
 
-function WaterSection({ profile, bank, bed, weather, motion, waterMotion, hasWaterFill }) {
+function LevelLabels({ markers }) {
+  return (
+    <g aria-hidden="true" className="water-level-labels">
+      {markers.map(({ kind, y, labelY, stroke, name, value }) => (
+        <g key={kind}>
+          <path d={`M${LABEL.anchor} ${y} L${LABEL.left - 7} ${labelY} H${LABEL.left}`} fill="none" stroke={stroke} strokeWidth="2" />
+          <circle cx={LABEL.anchor} cy={y} r="2.8" fill={stroke} />
+          <rect x={LABEL.left} y={labelY - LABEL.height / 2} width={LABEL.right - LABEL.left} height={LABEL.height} rx="6" fill="#102c3c" fillOpacity=".96" stroke={stroke} strokeOpacity=".62" />
+          <text className="water-level-label-name" x={LABEL.left + 10} y={labelY} dy=".32em">{name}</text>
+          <text className="water-level-label-value" x={LABEL.right - 10} y={labelY} dy=".32em" textAnchor="end" fill={stroke}>{formatNumber(value)}</text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function WaterSection({ profile, bank, bankLabel, bed, unit, weather, motion, waterMotion, hasWaterFill }) {
   const id = useId();
   const clipId = id + "-water";
   const boundsId = id + "-scene";
   const titleId = id + "-title";
+  const descriptionId = id + "-description";
   const skyId = id + "-sky";
   const soilId = id + "-soil";
   const hatchId = id + "-hatch";
@@ -72,6 +94,13 @@ function WaterSection({ profile, bank, bed, weather, motion, waterMotion, hasWat
   const wet = weather === "wet";
   const { scale, references, waterLevel, bankComparison } = profile;
   const waterY = plotY(waterLevel, scale);
+  const markers = layoutWaterProfileLabels([
+    { kind: "water", y: waterY, stroke: WATER_LEVEL_STROKE, name: "ระดับน้ำ", value: waterLevel },
+    ...references.flatMap((reference) => reference.kinds.map((kind) => ({
+      kind, y: plotY(reference.value, scale), name: referenceLabel(kind, bankLabel), value: reference.value,
+      stroke: reference.value === waterLevel ? WATER_LEVEL_STROKE : referenceStyle(reference).stroke,
+    }))),
+  ], LABEL);
   const bankY = isNumber(bank) ? plotY(bank, scale) : null;
   const bedY = isNumber(bed) ? plotY(bed, scale) : null;
   const hasChannel = bankY !== null && bedY !== null && bankY < bedY;
@@ -90,6 +119,7 @@ function WaterSection({ profile, bank, bed, weather, motion, waterMotion, hasWat
       viewBox="0 0 620 326"
       role="img"
       aria-labelledby={titleId}
+      aria-describedby={descriptionId}
       data-weather={weather}
       data-motion={motion}
       data-water-motion={waterMotion}
@@ -99,7 +129,8 @@ function WaterSection({ profile, bank, bed, weather, motion, waterMotion, hasWat
         "--bank-gap": waterY - (bankY ?? waterY),
       }}
     >
-      <title id={titleId}>ระดับน้ำ {formatNumber(waterLevel)} เมตรเทียบระดับน้ำทะเลปานกลาง</title>
+      <title id={titleId}>หน้าตัดคลองบางบัว</title>
+      <desc id={descriptionId}>{markers.map(({ name, value }) => `${name} ${formatNumber(value)} ${unit}`.trim()).join(" · ")}</desc>
       <defs>
         <clipPath id={boundsId}><rect x={left} y="10" width={right - left} height={bottom - 10} rx="11" /></clipPath>
         {bedY !== null && <clipPath id={clipId}><path d={channelArea} /></clipPath>}
@@ -151,7 +182,7 @@ function WaterSection({ profile, bank, bed, weather, motion, waterMotion, hasWat
         </g>
       )}
 
-      <text className="water-axis-unit" x="12" y="22">ม.รทก.</text>
+      <text className="water-axis-unit" x="12" y="22">{unit}</text>
       {scale.ticks.map((tick) => {
         const y = plotY(tick, scale);
         return (
@@ -174,23 +205,24 @@ function WaterSection({ profile, bank, bed, weather, motion, waterMotion, hasWat
         </g>
       )}
 
-      <g className="water-level-position">
+      <g transform={`translate(0 ${waterY})`}>
         <path d={`M${left} 0 H${right}`} stroke="#61d9fc" strokeOpacity=".23" strokeWidth="8" />
-        <path d={`M${left} 0 H${right}`} stroke="#83e4fc" strokeWidth="2.7" />
+        <path d={`M${left} 0 H${right}`} stroke={WATER_LEVEL_STROKE} strokeWidth="2.7" />
         <circle cx={left} cy="0" r="4.7" fill="#a1efff" stroke="#162f42" strokeWidth="1.7" />
         {hasGap && <path d={`M${GAP_X - 5} 0 H${GAP_X + 5}`} stroke="#d9eef0" strokeWidth="1.7" strokeLinecap="round" />}
       </g>
+      <LevelLabels markers={markers} />
     </svg>
   );
 }
 
-function BankReadout({ comparison }) {
+function BankReadout({ comparison, label }) {
   if (!comparison) return <p className="water-bank-readout">ไม่มีข้อมูลระดับตลิ่งสำหรับเปรียบเทียบ</p>;
   return (
     <p className="water-bank-readout" data-kind={comparison.kind}>
       <MoveVertical size={17} aria-hidden="true" />
-      {comparison.kind === "level" ? <strong>ระดับน้ำเสมอตลิ่ง</strong> : (
-        <span>{comparison.kind === "below" ? "ต่ำกว่าตลิ่ง" : "สูงกว่าตลิ่ง"} <strong>{formatNumber(comparison.distance)} ม.</strong></span>
+      {comparison.kind === "level" ? <strong>ระดับน้ำเสมอ{label}</strong> : (
+        <span>{comparison.kind === "below" ? "ต่ำกว่า" : "สูงกว่า"}{label} <strong>{formatNumber(comparison.distance)} ม.</strong></span>
       )}
     </p>
   );
@@ -214,16 +246,20 @@ function RainReadout({ rain }) {
   );
 }
 
-export function WaterProfile({ station, sceneRain }) {
+export function WaterProfile({ station, sceneRain, rainfall, now }) {
   const [paused, setPaused] = useState(false);
   const profile = buildWaterProfile(station);
-  const rainQuery = useRain(profile !== null && isNumber(station.lat) && isNumber(station.lng));
   if (!profile) return <EmptyState title="ไม่มีระดับน้ำสำหรับแสดงภาพ" />;
 
-  const hourlyRain = getProfileRain(rainQuery, station);
+  const stations = rainfall.filter(({ dataStatus }) => dataStatus === "fresh");
+  const hourlyRain = getProfileRain({ data: { value: { stations } } }, station, now);
   const wet = sceneRain?.isRaining === true;
-  const hasWaterFill = isNumber(station.bed) && profile.waterLevel > station.bed;
+  const hasWaterFill = isNumber(station.bank) && isNumber(station.bed)
+    && station.bank > station.bed && profile.waterLevel > station.bed;
   const canMove = hasWaterFill || wet;
+  const unit = elevationUnit(station);
+  const bankLabel = station.bankLabel ?? "ตลิ่ง";
+  const stale = station.dataStatus === "stale";
   const sectionKey = [station.id, profile.scale.min, profile.scale.max, station.bank, station.bed].join(":");
 
   return (
@@ -232,27 +268,29 @@ export function WaterProfile({ station, sceneRain }) {
         key={sectionKey}
         profile={profile}
         bank={station.bank}
+        bankLabel={bankLabel}
         bed={station.bed}
+        unit={unit}
         weather={sceneRain?.kind}
         motion={canMove && !paused}
         waterMotion={hasWaterFill && !paused}
         hasWaterFill={hasWaterFill}
       />
       <div className="water-profile-readout">
-        <p className="water-readout-label">ระดับน้ำตรวจวัดล่าสุด</p>
+        <p className="water-readout-label">{stale ? "ระดับน้ำจากข้อมูลเก่า" : "ระดับน้ำตรวจวัดล่าสุด"}</p>
         <div className="reading">
-          <strong>{formatNumber(profile.waterLevel)}</strong><span>ม.รทก.</span>
+          <strong>{formatNumber(profile.waterLevel)}</strong><span>{unit}</span>
         </div>
-        <BankReadout comparison={profile.bankComparison} />
+        {!stale && <BankReadout comparison={profile.bankComparison} label={bankLabel} />}
         {profile.references.length > 0 && (
           <dl className="water-reference-list">
             {profile.references.map((reference) => (
               <div key={reference.value}>
                 <dt>
                   <span className="water-reference-mark" style={{ "--reference-color": referenceStyle(reference).mark }} />
-                  {reference.kinds.map((kind) => REFERENCES[kind].label).join(" / ")}
+                  {reference.kinds.map((kind) => referenceLabel(kind, bankLabel)).join(" / ")}
                 </dt>
-                <dd>{formatNumber(reference.value)} <small>ม.รทก.</small></dd>
+                <dd>{formatNumber(reference.value)} <small>{unit}</small></dd>
               </div>
             ))}
           </dl>

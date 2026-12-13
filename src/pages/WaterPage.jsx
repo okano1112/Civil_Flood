@@ -1,45 +1,41 @@
-import { MONITORING } from "@/config";
 import { POPNIX_PAGES } from "@/data-sources";
+import { useDashboard } from "@/data/dashboard";
 import { useSceneRain } from "@/data/sceneRain";
-import { useCanalStation } from "@/lib/useCanalStation";
-import { useSceneClock } from "@/lib/useSceneClock";
-import { Attribution, CanalStationUnavailable, DataNotice, PageHeading, StationDetails, StationSelect } from "@/components/Monitoring";
+import { Attribution, CanalStationUnavailable, LiveDataNotice, PageHeading, StationDetails } from "@/components/Monitoring";
 import { WaterProfile } from "@/components/WaterProfile";
 import { WaterwayScene } from "@/components/WaterwayScene";
 
 export function WaterPage() {
-  const { query, stations, station, selectStation } = useCanalStation();
-  const now = useSceneClock();
-  const showLocalRain = station?.id === MONITORING.primaryStationId;
-  const rain = useSceneRain(showLocalRain ? "canal" : null);
+  const { query, snapshot, now } = useDashboard();
+  const station = snapshot?.water;
+  const rain = useSceneRain(station ? "canal" : null, now);
 
   return (
     <div className="page-stack">
-      <PageHeading
-        title="คลองบางบัว"
-        action={<StationSelect stations={stations} value={station?.id} onChange={selectStation} />}
-      >
-        {station && <>{station.name} · สถานี {station.id} · </>}
+      <PageHeading title="คลองบางบัว">
+        {station && <>{station.name} · สถานี {station.providerStationId ?? station.id} · </>}
         มหาวิทยาลัยศรีปทุม วิทยาเขตบางเขน
       </PageHeading>
 
       {station ? (
         <>
-          <DataNotice query={query} measuredAt={station.measuredAt} />
+          <LiveDataNotice query={query} status={station.dataStatus} />
           <div>
             <WaterwayScene station={station} rain={rain} now={now} />
-            <Attribution sourceUrl={POPNIX_PAGES.canalStation.replace("{id}", station.id)} />
+            <Attribution source={station.source} sourceUrl={POPNIX_PAGES.canalStation.replace("{id}", station.id)} />
           </div>
           <details className="panel profile-panel waterway-profile-details">
             <summary>หน้าตัดคลองและฝนใกล้สถานี</summary>
-            <WaterProfile station={station} sceneRain={rain} />
-            <p className="small-text">ม.รทก. คือเมตรเทียบระดับน้ำทะเลปานกลาง ค่าติดลบแสดงระดับที่ต่ำกว่าจุดอ้างอิงนี้</p>
+            <WaterProfile station={station} sceneRain={rain} rainfall={snapshot.rainfall} now={now} />
+            {station.verticalDatum === "MSL" && (
+              <p className="small-text">ม.รทก. คือเมตรเทียบระดับน้ำทะเลปานกลาง ค่าติดลบแสดงระดับที่ต่ำกว่าจุดอ้างอิงนี้</p>
+            )}
             <Attribution extra />
           </details>
-          <StationDetails station={station} query={query} />
+          <StationDetails station={station} />
         </>
       ) : (
-        <CanalStationUnavailable query={query} />
+        <CanalStationUnavailable query={query} updatedAt={snapshot?.lastWaterUpdate} />
       )}
     </div>
   );

@@ -3,18 +3,21 @@ import { init, use as registerChartModules } from "echarts/core";
 import { LineChart } from "echarts/charts";
 import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
 import { SVGRenderer } from "echarts/renderers";
-import { formatChartTime, formatDate, formatNumber, isNumber } from "@/lib/format";
+import { elevationUnit, formatChartTime, formatDate, formatNumber, isNumber } from "@/lib/format";
 
 registerChartModules([LineChart, AriaComponent, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
 
 export default function HistoryChart({ data }) {
   const container = useRef(null);
+  const unit = elevationUnit(data);
+  const latest = data.points.findLast(({ waterLevel }) => isNumber(waterLevel));
+  const description = `กราฟแสดงระดับน้ำคลองย้อนหลัง (${unit}) จุดล่าสุด ${formatDate(latest?.at)} ${formatNumber(latest?.waterLevel)} ${unit}`;
 
   useEffect(() => {
     const node = container.current;
     const theme = getComputedStyle(node);
     const primary = theme.getPropertyValue("--primary").trim();
-    const pinkSoft = theme.getPropertyValue("--pink-soft").trim();
+    const primarySoft = theme.getPropertyValue("--primary-soft").trim();
     const muted = theme.getPropertyValue("--muted").trim();
     const border = theme.getPropertyValue("--border").trim();
     const chart = init(node, null, { renderer: "svg", locale: "EN" });
@@ -26,7 +29,7 @@ export default function HistoryChart({ data }) {
       connectNulls: false,
       lineStyle: { width: 2.5, color: primary },
       itemStyle: { color: primary },
-      areaStyle: { color: pinkSoft, opacity: 0.7, origin: "start" },
+      areaStyle: { color: primarySoft, opacity: 0.7, origin: "start" },
     }];
     for (const [field, name, color] of [["min", "ต่ำสุด", "#286674"], ["max", "สูงสุด", "#675365"]]) {
       if (!data.aggregated || !data.points.some((point) => isNumber(point[field]))) continue;
@@ -38,7 +41,7 @@ export default function HistoryChart({ data }) {
     }
     chart.setOption({
       animation: false,
-      aria: { enabled: true },
+      aria: { enabled: true, label: { description } },
       textStyle: { fontFamily: "Noto Sans Thai Variable, sans-serif", color: muted },
       grid: { left: 56, right: 23, top: data.aggregated ? 52 : 29, bottom: 36 },
       legend: data.aggregated ? { top: 5 } : undefined,
@@ -48,7 +51,7 @@ export default function HistoryChart({ data }) {
           if (!items.length) return "";
           return [formatDate(items[0].value[0]), ...items.map((item) => {
             const value = item.value[1];
-            return `${item.seriesName}  ${isNumber(value) ? formatNumber(value, 3) + " ม.รทก." : "ไม่มีข้อมูล"}`;
+            return `${item.seriesName}  ${isNumber(value) ? formatNumber(value, 3) + " " + unit : "ไม่มีข้อมูล"}`;
           })].join("\n");
         },
       },
@@ -57,7 +60,7 @@ export default function HistoryChart({ data }) {
         axisLine: { lineStyle: { color: border } },
       },
       yAxis: {
-        type: "value", scale: true, name: "ม.รทก.", splitNumber: 4,
+        type: "value", scale: true, name: unit, splitNumber: 4,
         splitLine: { lineStyle: { color: border } },
         axisLabel: { formatter: (value) => formatNumber(value, 2) },
       },
@@ -66,7 +69,7 @@ export default function HistoryChart({ data }) {
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(node);
     return () => { observer.disconnect(); chart.dispose(); };
-  }, [data]);
+  }, [data, description, unit]);
 
-  return <div className="history-chart" ref={container} role="img" aria-label="กราฟแสดงระดับน้ำคลองย้อนหลัง หน่วยเมตรเทียบระดับน้ำทะเลปานกลาง" />;
+  return <div className="history-chart" ref={container} role="img" aria-label={description} />;
 }

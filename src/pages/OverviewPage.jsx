@@ -1,34 +1,59 @@
 import { ChartNoAxesCombined } from "lucide-react";
 import { Link } from "react-router-dom";
-import { MONITORING } from "@/config";
+import { CAMPUS, MONITORING } from "@/config";
 import { HistoryPanel } from "@/components/HistoryPanel";
-import { CanalStationUnavailable, DataNotice, PageHeading, StationSelect, StationSummary } from "@/components/Monitoring";
-import { useCanalStation } from "@/lib/useCanalStation";
+import { CanalStationUnavailable, LiveDataNotice, PageHeading, StationSummary } from "@/components/Monitoring";
+import { nearbyRainfall, useDashboard } from "@/data/dashboard";
+import { elevationUnit, formatDate, formatNumber, isNumber } from "@/lib/format";
+
+function NearbyConditions({ snapshot }) {
+  if (!snapshot) return null;
+  const { river } = snapshot;
+  const stations = nearbyRainfall(snapshot.rainfall, CAMPUS).filter(({ hour1 }) => isNumber(hour1));
+  const rain = stations.find(({ dataStatus }) => dataStatus === "fresh") ?? stations[0];
+  return (
+    <dl className="reading-meta">
+      <div>
+        <dt><Link className="text-link" to="/river">แม่น้ำเจ้าพระยา</Link></dt>
+        <dd>{river ? `${formatNumber(river.waterLevel)} ${elevationUnit(river)}` : "ไม่มีข้อมูล"}</dd>
+        {river && <dd className="muted">{formatDate(river.measuredAt)}{river.dataStatus === "stale" && " · ข้อมูลเก่า"}</dd>}
+      </div>
+      <div>
+        <dt><Link className="text-link" to="/rainfall">ฝน 1 ชม. ใกล้ SPU</Link></dt>
+        <dd>{rain ? `${formatNumber(rain.hour1, 1)} มม.` : "ไม่มีข้อมูล"}</dd>
+        {rain && <dd className="muted">{rain.name} · {formatDate(rain.measuredAt)}{rain.dataStatus === "stale" && " · ข้อมูลเก่า"}</dd>}
+      </div>
+    </dl>
+  );
+}
 
 export function OverviewPage() {
-  const { query, stations, station, selectStation } = useCanalStation();
-  const stationId = station?.id ?? MONITORING.primaryStationId;
+  const { query, snapshot } = useDashboard();
+  const station = snapshot?.water;
+  const stationId = MONITORING.primaryStationId;
   const search = new URLSearchParams({ station: stationId });
 
   return (
     <div className="page-stack">
-      <PageHeading
-        title="ภาพรวมระดับน้ำ"
-        action={<StationSelect stations={stations} value={stationId} onChange={selectStation} />}
-      >
+      <PageHeading title="ภาพรวมระดับน้ำ">
         คลองบางบัว · มหาวิทยาลัยศรีปทุม วิทยาเขตบางเขน
       </PageHeading>
 
-      {station && <DataNotice query={query} measuredAt={station.measuredAt} />}
+      <LiveDataNotice query={query} status={snapshot?.status} />
       <div className="overview-grid">
         {station ? (
-          <StationSummary station={station} query={query} detailsUrl={`/water?${search}`} />
+          <StationSummary station={station} detailsUrl={`/water?${search}`}>
+            <NearbyConditions snapshot={snapshot} />
+          </StationSummary>
         ) : (
-          <CanalStationUnavailable query={query} />
+          <CanalStationUnavailable query={query} updatedAt={snapshot?.lastWaterUpdate}>
+            <NearbyConditions snapshot={snapshot} />
+          </CanalStationUnavailable>
         )}
         <HistoryPanel
           stationId={stationId}
           hours={24}
+          loadOnDemand
           title="ระดับน้ำใน 24 ชั่วโมง"
           action={(
             <Link className="text-link" to={`/history?${search}`}>

@@ -1,0 +1,242 @@
+{
+  "info": {
+    "name": "BimClub · Flex Message Lab",
+    "description": "เริ่ม Vite ด้วย npm run dev และตั้ง baseUrl ให้ตรงกับ URL ที่เปิดอยู่ กลุ่มดูตัวอย่างใช้ทดลองและเปิดแท็บ Visualize ใน Postman กลุ่มส่งจริงต้องกำหนด lineAlertApiKey เฉพาะใน Postman เครื่องนี้ แล้วเลือกกด Send ทีละคำขอเพื่อส่งไปยังปลายทางที่กำหนดบนเซิร์ฟเวอร์",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5173",
+      "type": "string"
+    },
+    {
+      "key": "lineAlertApiKey",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const template = `",
+          "<style>",
+          "* { box-sizing: border-box; }",
+          "body { background: #f4f7f9; color: #20394a; font: 14px/1.45 system-ui, sans-serif; padding: 16px; }",
+          "main { margin: 0 auto; max-width: 360px; }",
+          "p { margin: 0 0 6px; }",
+          ".bubble { overflow: hidden; border: 1px solid #d9e1e6; border-radius: 16px; background: white; }",
+          ".node { min-width: 0; }",
+          ".node-box { display: flex; }",
+          ".node-text { overflow: hidden; text-overflow: ellipsis; }",
+          ".node-image { display: block; width: 100%; }",
+          ".node-button { display: grid; place-items: center; padding: 4px 8px; border-radius: 8px; text-align: center; font-weight: 700; text-decoration: none; }",
+          ".quiet { color: #536576; font-size: 12px; }",
+          ".message { white-space: pre-wrap; }",
+          "</style>",
+          "{{#*inline 'part'}}",
+          "  {{#if image}}",
+          "    <img class='node node-image' src='{{image}}' style='{{style}}' alt='ภาพประกอบคลองบางบัว' referrerpolicy='no-referrer'>",
+          "  {{else if uri}}",
+          "    <a class='node node-button' href='{{uri}}' style='{{style}}' target='_blank' rel='noopener noreferrer'>{{text}}</a>",
+          "  {{else}}",
+          "    <div class='node node-{{kind}}' style='{{style}}'{{#if hero}} role='img' aria-label='ภาพประกอบคลองบางบัว'{{/if}}>{{text}}{{#each children}}{{> part}}{{/each}}</div>",
+          "  {{/if}}",
+          "{{/inline}}",
+          "<main lang='th'>",
+          "  <p>{{requestStatus}}</p>",
+          "  {{#if blocks.length}}",
+          "    <p class='quiet'>การจัดวางอาจต่างกันเล็กน้อยตามรุ่นของแอป LINE</p>",
+          "    <article class='bubble' aria-label='ตัวอย่างการ์ด Flex Message'>",
+          "      {{#each blocks}}{{> part}}{{/each}}",
+          "    </article>",
+          "  {{else}}",
+          "    <p class='message'>{{message}}</p>",
+          "  {{/if}}",
+          "</main>`;",
+          "",
+          "const spacingPx = { none: 0, xs: 2, sm: 4, md: 8, lg: 12, xl: 16, xxl: 20 };",
+          "const fontPx = { xxs: 10, xs: 11, sm: 13, md: 14, lg: 16, xl: 20, xxl: 24, '3xl': 29, '4xl': 35, '5xl': 48 };",
+          "const side = { start: 'flex-start', end: 'flex-end', center: 'center', stretch: 'stretch', baseline: 'baseline', 'space-between': 'space-between', 'space-around': 'space-around' };",
+          "const align = { start: 'start', end: 'end', center: 'center' };",
+          "",
+          "function length(value, keywords = spacingPx) {",
+          "  if (typeof value !== 'string') return '';",
+          "  if (Object.hasOwn(keywords, value)) return keywords[value] + 'px';",
+          "  return /^\\d+(?:\\.\\d+)?(?:px|%)$/.test(value) ? value : '';",
+          "}",
+          "",
+          "function color(value) {",
+          "  return /^#[\\da-f]{6}(?:[\\da-f]{2})?$/i.test(value) ? value : '';",
+          "}",
+          "",
+          "function https(value) {",
+          "  return typeof value === 'string' && value.startsWith('https://') ? value : '';",
+          "}",
+          "",
+          "function node(part, horizontal = false, spacedBy, hero = false) {",
+          "  if (!part) return null;",
+          "  const margin = length(part.margin ?? spacedBy);",
+          "  const css = {",
+          "    [horizontal ? 'margin-inline-start' : 'margin-top']: margin,",
+          "    flex: Number.isFinite(part.flex) ? String(part.flex || '0 1 auto') : horizontal ? '1' : '',",
+          "  };",
+          "  const item = { kind: part.type, hero };",
+          "  switch (part.type) {",
+          "    case 'box': {",
+          "      const row = part.layout !== 'vertical';",
+          "      const padding = length(part.paddingAll);",
+          "      Object.assign(css, {",
+          "        'flex-direction': row ? 'row' : 'column',",
+          "        'align-items': side[part.alignItems],",
+          "        'justify-content': side[part.justifyContent],",
+          "        position: part.position === 'absolute' ? 'absolute' : 'relative',",
+          "        'inset-inline-start': length(part.offsetStart),",
+          "        'inset-block-start': length(part.offsetTop),",
+          "        width: length(part.width),",
+          "        height: length(part.height),",
+          "        overflow: hero ? 'hidden' : '',",
+          "        'border-radius': length(part.cornerRadius),",
+          "        'background-color': color(part.backgroundColor),",
+          "        'padding-top': length(part.paddingTop) || padding,",
+          "        'padding-bottom': length(part.paddingBottom) || padding,",
+          "        'padding-inline-start': length(part.paddingStart) || padding,",
+          "        'padding-inline-end': length(part.paddingEnd) || padding,",
+          "      });",
+          "      item.children = part.contents.map((child, index) => node(child, row, index > 0 ? part.spacing : undefined)).filter(Boolean);",
+          "      break;",
+          "    }",
+          "    case 'text':",
+          "      item.text = part.text;",
+          "      Object.assign(css, {",
+          "        color: color(part.color),",
+          "        'font-size': length(part.size, fontPx) || '14px',",
+          "        'font-weight': part.weight === 'bold' ? '700' : '',",
+          "        'text-align': align[part.align],",
+          "        'white-space': part.wrap ? 'pre-wrap' : 'nowrap',",
+          "        'overflow-wrap': part.wrap ? 'anywhere' : '',",
+          "      });",
+          "      break;",
+          "    case 'separator':",
+          "      Object.assign(css, {",
+          "        'align-self': 'stretch',",
+          "        'background-color': color(part.color) || '#E0E0E0',",
+          "        [horizontal ? 'width' : 'height']: '1px',",
+          "        flex: 'none',",
+          "      });",
+          "      break;",
+          "    case 'image':",
+          "      item.image = https(part.url);",
+          "      if (!item.image) return null;",
+          "      css['aspect-ratio'] = /^\\d+:\\d+$/.test(part.aspectRatio) ? part.aspectRatio.replace(':', ' / ') : '';",
+          "      css['object-fit'] = part.aspectMode === 'cover' ? 'cover' : 'contain';",
+          "      break;",
+          "    case 'button': {",
+          "      item.uri = part.action?.type === 'uri' ? https(part.action.uri) : '';",
+          "      if (!item.uri) return null;",
+          "      item.text = part.action.label;",
+          "      const primary = part.style === 'primary';",
+          "      css['background-color'] = primary ? color(part.color) : '';",
+          "      css.color = primary ? '#FFFFFF' : color(part.color);",
+          "      css['min-height'] = part.height === 'sm' ? '36px' : '44px';",
+          "      break;",
+          "    }",
+          "    default:",
+          "      return null;",
+          "  }",
+          "  item.style = Object.entries(css).filter(([, value]) => value).map(([property, value]) => property + ':' + value).join(';');",
+          "  return item;",
+          "}",
+          "",
+          "let body;",
+          "try { body = pm.response.json() || {}; } catch { body = {}; }",
+          "const flex = body.flexMessage;",
+          "const bubble = flex?.type === 'flex' && flex.contents?.type === 'bubble' ? flex.contents : null;",
+          "const step = body.step ?? body.steps?.[0] ?? {};",
+          "const blocks = bubble ? [node(bubble.header), node(bubble.hero, false, undefined, true), node(bubble.body), node(bubble.footer)].filter(Boolean) : [];",
+          "const requestStatus = body.status === 'accepted' ? 'LINE รับคำขอส่งข้อความแล้ว' : 'HTTP ' + pm.response.code;",
+          "const message = body.error ?? body.message ?? step.messages?.[0] ?? 'ไม่มีข้อความในรอบนี้';",
+          "pm.visualizer.set(template, { requestStatus, blocks, message });"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "ดูตัวอย่าง Flex",
+      "description": "ดู payload และเปิดแท็บ Visualize สำหรับข้อมูลและข้อความจำลอง",
+      "item": [
+        {
+          "name": "ตัวอย่าง Flex · เฝ้าระวัง",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/api/simulation-test?scenario=warning&format=flex"
+          }
+        },
+        {
+          "name": "ตัวอย่าง Flex · วิกฤต",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/api/simulation-test?scenario=overflow&format=flex"
+          }
+        },
+        {
+          "name": "ตัวอย่าง Flex · รายงานประจำวัน",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/api/simulation-test?scenario=daily&format=flex"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ส่ง LINE จริง · กด Send ทีละรายการ",
+      "description": "คำขอในกลุ่มนี้ส่งการ์ดทดสอบไปยัง LINE จริง ใช้ Bearer token จาก lineAlertApiKey ซึ่งมีค่าตรงกับ LINE_ALERT_API_KEY ฝั่งเซิร์ฟเวอร์",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{lineAlertApiKey}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "ส่ง LINE จริง · เฝ้าระวัง",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/simulation-test/send-line?scenario=warning&format=flex"
+          }
+        },
+        {
+          "name": "ส่ง LINE จริง · วิกฤต",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/simulation-test/send-line?scenario=overflow&format=flex"
+          }
+        },
+        {
+          "name": "ส่ง LINE จริง · รายงานประจำวัน",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/simulation-test/send-line?scenario=daily&format=flex"
+          }
+        }
+      ]
+    }
+  ]
+}

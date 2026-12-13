@@ -1,8 +1,12 @@
 import { useId, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { FlaskConical, RotateCcw, Waves } from "lucide-react";
 import { PageHeading, Panel } from "@/components/Monitoring";
 import { Button } from "@/components/ui/button";
-import { BANK_CM, SENSOR_RANGE, STAGE_RANGE, scenarioAt } from "@/simulation/model";
+import { BANK_CM, SENSOR_RANGE, STAGE_PRESETS, STAGE_RANGE, scenarioAt, simulationStartStage } from "@/simulation/model";
+import { SavedCasesPanel } from "@/simulation/SavedCasesPanel";
+
+const signed = (value) => value > 0 ? "+" + value : String(value);
 
 function SimulationCrossSection({ scenario }) {
   const clipId = useId();
@@ -31,15 +35,43 @@ function SimulationCrossSection({ scenario }) {
   );
 }
 
+function CampusDepth({ depth }) {
+  return (
+    <div className="simulation-campus-depth">
+      <div
+        className="simulation-depth-gauge"
+        role="meter"
+        aria-label="ความลึกน้ำที่จุดวัดสมมติใน SPU"
+        aria-valuemin={SENSOR_RANGE.min}
+        aria-valuemax={SENSOR_RANGE.max}
+        aria-valuenow={depth}
+        aria-valuetext={`${depth} เซนติเมตร`}
+      >
+        <span style={{ height: `${depth / SENSOR_RANGE.max * 100}%` }} aria-hidden="true" />
+      </div>
+      <div>
+        <h3>จุดวัดสมมติใน SPU</h3>
+        <p><strong>{depth} ซม.</strong> <span className="small-text">ความลึกน้ำที่ตั้งไว้</span></p>
+      </div>
+    </div>
+  );
+}
+
 export default function SimulationPage() {
-  const [stage, setStage] = useState(STAGE_RANGE.initial);
+  const [searchParams] = useSearchParams();
+  const [stage, setStage] = useState(() => simulationStartStage(searchParams.get("stage")));
   const [sensor, setSensor] = useState(SENSOR_RANGE.initial);
   const scenario = scenarioAt(stage);
-  const signedStage = stage > 0 ? "+" + stage : String(stage);
+  const signedStage = signed(stage);
+  const differenceLabel = scenario.overflow ? "สูงเหนือขอบคลอง" : scenario.deltaCm < 0 ? "ต่ำกว่าขอบคลอง" : "ส่วนต่าง";
+
+  function applyCase({ stageCm, sensorCm }) {
+    setStage(stageCm);
+    setSensor(sensorCm);
+  }
 
   function reset() {
-    setStage(STAGE_RANGE.initial);
-    setSensor(SENSOR_RANGE.initial);
+    applyCase({ stageCm: STAGE_RANGE.initial, sensorCm: SENSOR_RANGE.initial });
   }
 
   return (
@@ -47,13 +79,23 @@ export default function SimulationPage() {
       <PageHeading title="จำลองน้ำล้น">
         <FlaskConical size={18} aria-hidden="true" /> ทดลองปรับระดับน้ำเทียบขอบคลองสมมติ
       </PageHeading>
-      <p className="simulation-banner"><FlaskConical size={19} aria-hidden="true" /><strong>สถานการณ์จำลอง</strong></p>
+      <p className="simulation-banner"><FlaskConical size={19} aria-hidden="true" /><strong>สถานการณ์จำลองเพื่อการเรียนรู้</strong></p>
       <div className="simulation-grid">
         <Panel title="ภาพตัดขวางคลองสมมติ">
-          <div className="simulation-status"><span className={`status-pill status-${scenario.tone}`} aria-live="polite">{scenario.label}</span></div>
+          <div className="simulation-status">
+            <span className={`status-pill status-${scenario.tone}`} aria-live="polite">{scenario.label}</span>
+            <span>{differenceLabel} <strong>{Math.abs(scenario.deltaCm)} ซม.</strong></span>
+          </div>
           <SimulationCrossSection scenario={scenario} />
+          <CampusDepth depth={sensor} />
         </Panel>
         <Panel title="ปรับค่าในฉากจำลอง">
+          <fieldset className="range-options simulation-presets">
+            <legend className="field">ตัวอย่างระดับน้ำในคลอง</legend>
+            {STAGE_PRESETS.map(({ value, label }) => (
+              <Button key={value} aria-pressed={stage === value} onClick={() => setStage(value)}>{label}</Button>
+            ))}
+          </fieldset>
           <div className="slider-field">
             <label htmlFor="stage">ระดับน้ำเทียบขอบคลอง</label>
             <div className="slider-value"><output htmlFor="stage">{signedStage}</output> <span>ซม.</span></div>
@@ -62,17 +104,19 @@ export default function SimulationPage() {
             <div className="slider-ticks" aria-hidden="true"><span>{STAGE_RANGE.min}</span><span>0</span><span>+{STAGE_RANGE.max}</span></div>
           </div>
           <div className="slider-field sensor-field">
-            <label htmlFor="sensor">เซ็นเซอร์ SPU <span className="status-pill status-neutral">ค่าจำลอง</span></label>
+            <label htmlFor="sensor">ความลึกน้ำที่จุดวัดสมมติใน SPU</label>
             <div className="slider-value"><output htmlFor="sensor">{sensor}</output> <span>ซม.</span></div>
             <input id="sensor" type="range" min={SENSOR_RANGE.min} max={SENSOR_RANGE.max} step="1" value={sensor}
               onChange={(event) => setSensor(event.target.valueAsNumber)} aria-valuetext={`ความลึกสมมติ ${sensor} เซนติเมตร`} aria-describedby="sensor-note" />
-            <p className="small-text" id="sensor-note">ความลึกน้ำที่จุดวัดสมมติใน SPU ปรับได้อิสระ</p>
+            <p className="small-text" id="sensor-note">ปรับแยกจากระดับน้ำในคลอง</p>
           </div>
-          <Button onClick={reset}><RotateCcw size={16} /> คืนค่าเริ่มต้น</Button>
+          <Button onClick={reset}><RotateCcw size={16} aria-hidden="true" /> คืนค่าเริ่มต้น</Button>
         </Panel>
       </div>
-      <Panel title="เงื่อนไขการแสดงน้ำล้น">
-        <p className="body-text"><Waves size={19} aria-hidden="true" /> เมื่อระดับน้ำสมมติสูงกว่า 0 ซม. ภาพจะแสดงน้ำเหนือขอบคลอง ส่วนการประมาณความลึก เส้นทางไหล และเวลาที่น้ำถึงพื้นที่จริง ต้องใช้ข้อมูลสำรวจระดับและแบบจำลองการไหล</p>
+      <SavedCasesPanel stage={stage} sensor={sensor} onRestore={applyCase} />
+      <Panel title="สมมติฐานของแบบจำลอง">
+        <p className="body-text"><Waves size={19} aria-hidden="true" /> ขอบคลองสมมติอยู่ที่ 0 ซม. และภาพจะแสดงน้ำล้นเมื่อระดับน้ำสูงกว่าขอบนี้ ความลึกที่จุดวัดใน SPU เป็นค่าที่ผู้ใช้กำหนดแยกกัน</p>
+        <p className="body-text simulation-assumption">การประเมินพื้นที่น้ำท่วม เส้นทางไหล และเวลาที่น้ำถึงพื้นที่จริง ต้องใช้ข้อมูลสำรวจและแบบจำลองการไหลที่ผ่านการตรวจสอบ</p>
       </Panel>
     </div>
   );

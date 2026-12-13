@@ -41,6 +41,8 @@ export const BANGKOK_RAIN = {
   apiUrl: "https://weather.bangkok.go.th/rain/PageMap/GetDataForUpdate",
 };
 
+export const BANGKOK_WATER_PAGE = "https://weather.bangkok.go.th/water";
+
 export const OPENSTREETMAP = {
   tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   attributionUrl: "https://www.openstreetmap.org/copyright",

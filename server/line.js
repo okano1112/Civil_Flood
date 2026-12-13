@@ -6,6 +6,7 @@ const TARGET_ID = /^[UCR][0-9a-f]{32}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_MESSAGE_LENGTH = 5_000;
+const MONTHLY_QUOTA_ERROR = "You have reached your monthly limit.";
 
 function sendJson(response, status, payload, headers = {}) {
   response.writeHead(status, {
@@ -15,11 +16,70 @@ function sendJson(response, status, payload, headers = {}) {
   }).end(JSON.stringify(payload));
 }
 
-function isAuthorized(authorization, apiKey) {
+export function isLineAuthorized(authorization, apiKey) {
   const credential = /^Bearer (\S+)$/i.exec(authorization ?? "")?.[1];
   if (!credential) return false;
   const supplied = Buffer.from(credential);
   return supplied.length === apiKey.length && timingSafeEqual(supplied, apiKey);
+}
+
+async function isMonthlyQuotaError(body) {
+  if (!body) return false;
+  const reader = body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 2_048) return false;
+      chunks.push(Buffer.from(value));
+    }
+    return JSON.parse(Buffer.concat(chunks, size).toString("utf8"))?.message === MONTHLY_QUOTA_ERROR;
+  } catch {
+    return false;
+  } finally {
+    reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+export function createLineSender(env = process.env, { requestLine = fetch, timeoutMs = 10_000, dryRun = false } = {}) {
+  const token = env.LINE_CHANNEL_ACCESS_TOKEN?.trim();
+  const target = env.LINE_TARGET_ID?.trim() ?? "";
+  if (!dryRun && (!token || !TARGET_ID.test(target))) return null;
+
+  return async function sendLine(message, retryKey) {
+    if (dryRun) return { kind: "dry-run" };
+    if (typeof message !== "string" && message?.type !== "flex") throw new TypeError("Expected LINE text or Flex message");
+    const lineMessage = typeof message === "string" ? { type: "text", text: message } : message;
+    const signal = AbortSignal.timeout(timeoutMs);
+    let result;
+    try {
+      result = await requestLine(LINE_PUSH_URL, {
+        method: "POST",
+        redirect: "error",
+        signal,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          "X-Line-Retry-Key": retryKey,
+        },
+        body: JSON.stringify({ to: target, messages: [lineMessage] }),
+      });
+    } catch {
+      return { kind: signal.aborted ? "timeout" : "network" };
+    }
+
+    const monthlyQuota = result.status === 429 && await isMonthlyQuotaError(result.body);
+    if (result.status !== 429) result.body?.cancel().catch(() => {});
+    const acceptedRequestId = result.headers.get("X-Line-Accepted-Request-Id");
+    const duplicate = result.status === 409 && Boolean(acceptedRequestId);
+    const requestId = duplicate ? acceptedRequestId : result.headers.get("X-Line-Request-Id");
+    if (result.ok || duplicate) return { kind: "accepted", requestId, duplicate };
+    return { kind: "rejected", status: result.status, requestId, monthlyQuota, retryAfter: result.headers.get("Retry-After") };
+  };
 }
 
 async function readMessage(request) {
@@ -47,19 +107,18 @@ async function readMessage(request) {
 }
 
 export function createLineAlertApi(env = process.env, { requestLine = fetch } = {}) {
-  const token = env.LINE_CHANNEL_ACCESS_TOKEN?.trim();
-  const target = env.LINE_TARGET_ID?.trim() ?? "";
   const apiKey = Buffer.from(env.LINE_ALERT_API_KEY?.trim() ?? "");
+  const sendLine = createLineSender(env, { requestLine, dryRun: env.ALERT_DRY_RUN === "true" });
 
   return async function lineAlerts(request, response, next) {
     if (request.url?.split("?", 1)[0] !== ALERT_PATH) return next();
     if (request.method !== "POST") {
       return sendJson(response, 405, { error: "Method not allowed" }, { Allow: "POST" });
     }
-    if (!token || !TARGET_ID.test(target) || !apiKey.length) {
+    if (!sendLine || !apiKey.length) {
       return sendJson(response, 503, { error: "LINE alerts are not configured" });
     }
-    if (!isAuthorized(request.headers.authorization, apiKey)) {
+    if (!isLineAuthorized(request.headers.authorization, apiKey)) {
       return sendJson(response, 401, { error: "Invalid API key" }, { "WWW-Authenticate": "Bearer" });
     }
 
@@ -80,40 +139,19 @@ export function createLineAlertApi(env = process.env, { requestLine = fetch } = 
       }
 
       const headers = { "Idempotency-Key": retryKey };
-      const timeout = AbortSignal.timeout(10_000);
-      let result;
-      try {
-        result = await requestLine(LINE_PUSH_URL, {
-          method: "POST",
-          redirect: "error",
-          signal: timeout,
-          headers: {
-            "Authorization": `Bearer ${token}`,
-            "Content-Type": "application/json",
-            "X-Line-Retry-Key": retryKey,
-          },
-          body: JSON.stringify({ to: target, messages: [{ type: "text", text: message }] }),
-        });
-      } catch {
-        return timeout.aborted
-          ? sendJson(response, 504, { error: "LINE request timed out" }, headers)
-          : sendJson(response, 502, { error: "Could not connect to LINE" }, headers);
+      const result = await sendLine(message, retryKey);
+      if (result.kind === "dry-run") return sendJson(response, 200, { status: "dry-run" }, headers);
+      if (result.kind === "timeout") return sendJson(response, 504, { error: "LINE request timed out" }, headers);
+      if (result.kind === "network") return sendJson(response, 502, { error: "Could not connect to LINE" }, headers);
+      if (result.kind === "accepted") {
+        return sendJson(response, 200, { status: "accepted", requestId: result.requestId, duplicate: result.duplicate }, headers);
       }
 
-      await result.body?.cancel().catch(() => {});
-      const acceptedRequestId = result.headers.get("X-Line-Accepted-Request-Id");
-      const duplicate = result.status === 409 && Boolean(acceptedRequestId);
-      const requestId = duplicate ? acceptedRequestId : result.headers.get("X-Line-Request-Id");
-      if (result.ok || duplicate) {
-        return sendJson(response, 200, { status: "accepted", requestId, duplicate }, headers);
-      }
-
-      const retryAfter = result.headers.get("Retry-After");
-      if (result.status === 429 && retryAfter) headers["Retry-After"] = retryAfter;
+      if (result.status === 429 && result.retryAfter) headers["Retry-After"] = result.retryAfter;
       return sendJson(response, result.status === 429 ? 429 : 502, {
         error: "LINE did not accept the request",
         lineStatus: result.status,
-        requestId,
+        requestId: result.requestId,
       }, headers);
     } catch {
       if (!response.destroyed && !response.headersSent) {

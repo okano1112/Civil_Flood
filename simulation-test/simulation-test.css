@@ -1,0 +1,123 @@
+.simulation-test-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.simulation-test .button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.simulation-test-scenarios {
+  margin: 0.9rem 0 0;
+}
+
+.simulation-test-scenarios legend {
+  margin-bottom: 0.4rem;
+  font-weight: 650;
+}
+
+.simulation-test-live-line .data-notice {
+  margin: 0.75rem 0 0;
+}
+
+.simulation-test-endpoints dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.simulation-test-flex-card {
+  max-width: 26rem;
+  margin-top: 0.75rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+}
+
+.simulation-test-flex-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.simulation-test-flex-card figcaption {
+  padding: 0.35rem 0.85rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.simulation-test-flex-card header, .simulation-test-flex-body {
+  padding: 0.85rem;
+}
+
+.simulation-test-flex-card h3, .simulation-test-flex-level strong {
+  font-size: 1.15rem;
+  font-weight: 750;
+}
+
+.simulation-test-flex-level {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.simulation-test-flex-body > p {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.simulation-test-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.simulation-test-step {
+  min-width: 0;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+}
+
+.simulation-test-step h3 {
+  font-weight: 750;
+}
+
+.simulation-test-step .reading-meta {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+}
+
+.simulation-test-step h4 {
+  margin: 0.7rem 0 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.simulation-test-raw {
+  margin-top: 0.75rem;
+}
+
+.simulation-test-raw summary {
+  width: fit-content;
+  padding: 0.65rem 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.simulation-test pre {
+  margin: 0.4rem 0 0;
+  padding: 0.65rem;
+  border-radius: 0.45rem;
+  background: var(--background);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

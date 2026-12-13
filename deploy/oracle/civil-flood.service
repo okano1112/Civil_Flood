@@ -1,0 +1,26 @@
+[Unit]
+Description=Flood SPU dashboard and HTTP API
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=civil-flood
+Group=civil-flood
+WorkingDirectory=/opt/civil-flood/current
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/civil-flood/flood.env
+ExecStart=/usr/bin/node server/index.js
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=25s
+StateDirectory=civil-flood
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

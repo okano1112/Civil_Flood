@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { Activity, ChartNoAxesCombined, CloudRain, Droplet, FlaskConical, LayoutGrid, MapPin, Menu, Waves, Wind } from "lucide-react";
+import { Activity, ChartNoAxesCombined, CloudRain, FlaskConical, LayoutGrid, MapPin, Menu, Waves, Wind } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { APP_NAME } from "@/config";
 import { Button } from "./ui/button";
@@ -15,6 +15,7 @@ const liveLinks = [
   { to: "/wind", label: "แผนที่ลม", icon: Wind },
 ];
 const simulationLink = { to: "/simulation", label: "จำลองน้ำล้น", icon: FlaskConical };
+const showSimulationMenu = import.meta.env.DEV || import.meta.env.VITE_SHOW_SIMULATION_MENU === "true";
 const compactNavigation = "(max-width: 66rem)";
 
 function subscribeToNavigationSize(onChange) {
@@ -42,8 +43,15 @@ function Navigation({ drawer = false }) {
     <nav className="navigation" aria-label={drawer ? "เมนูด้านข้าง" : "เมนูหลัก"}>
       <p className="nav-heading">ติดตามสถานการณ์</p>
       {liveLinks.map((item) => <NavItem key={item.to} item={item} drawer={drawer} />)}
-      <p className="nav-heading nav-heading-secondary">เครื่องมือ</p>
-      <NavItem item={simulationLink} drawer={drawer} />
+      {showSimulationMenu && (
+        <>
+          <p className="nav-heading nav-heading-secondary">เครื่องมือ</p>
+          <NavItem item={simulationLink} drawer={drawer} />
+          {import.meta.env.DEV && (
+            <NavItem item={{ to: "/simulation-test", label: "ทดสอบการจำลอง", icon: FlaskConical }} drawer={drawer} />
+          )}
+        </>
+      )}
     </nav>
   );
 }
@@ -51,8 +59,8 @@ function Navigation({ drawer = false }) {
 function Brand() {
   return (
     <Link to="/" className="brand">
-      <span className="brand-icon"><Droplet size={22} aria-hidden="true" /></span>
-      <span><strong>{APP_NAME}</strong><small>ศรีปทุม · บางเขน</small></span>
+      <img className="brand-logo" src="/bimclub-logo.png" alt="" width={534} height={378} />
+      <span><strong>{APP_NAME}</strong><small>ติดตามระดับน้ำ</small></span>
     </Link>
   );
 }
@@ -77,7 +85,10 @@ export function Layout({ children }) {
             </Sheet>
           )}
           <span className="mobile-brand"><Brand /></span>
-          <span className="topbar-context">มหาวิทยาลัยศรีปทุม · วิทยาเขตบางเขน</span>
+          <span className="topbar-campus" role="img" aria-label="มหาวิทยาลัยศรีปทุม วิทยาเขตบางเขน">
+            <img src="/spu-logo.png" alt="" width={1113} height={666} />
+            <span className="topbar-context">มหาวิทยาลัยศรีปทุม · วิทยาเขตบางเขน</span>
+          </span>
         </header>
         <main id="main-content" className="main-content" tabIndex={-1}>{children}</main>
       </div>

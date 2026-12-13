@@ -21,7 +21,7 @@ async function callHandler(file, url, { method = "GET", headers = {}, body } = {
   return result;
 }
 
-test("Vercel สงวนเส้นทาง API และไฟล์ assets ให้ทำงานแยกจากหน้าเว็บ", async () => {
+test("Vercel สงวนเส้นทาง API, assets, โลโก้ และภาพ LINE ให้ทำงานแยกจากหน้าเว็บ", async () => {
   const config = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
   const [fallback] = config.rewrites;
   const pagePaths = new RegExp(`^${fallback.source}$`);
@@ -31,6 +31,11 @@ test("Vercel สงวนเส้นทาง API และไฟล์ assets 
   assert.equal(pagePaths.test("/api"), false);
   assert.equal(pagePaths.test("/api/popnix/river"), false);
   assert.equal(pagePaths.test("/assets/index.js"), false);
+  assert.equal(pagePaths.test("/bimclub-logo.png"), false);
+  assert.equal(pagePaths.test("/spu-logo.png"), false);
+  assert.equal(pagePaths.test("/line"), false);
+  assert.equal(pagePaths.test("/line/canal-alert.png"), false);
+  assert.equal(pagePaths.test("/lineup"), true);
   assert.equal(config.build.env.NODEJS_HELPERS, "0");
 });
 
@@ -99,4 +104,38 @@ test("Vercel Functions เรียกข้อมูลระดับน้ำ
     ["https://weather.bangkok.go.th/rain/PageMap/GetDataForUpdate", "POST"],
     ["https://api.line.me/v2/bot/message/push", "POST"],
   ]);
+});
+
+test("normalized Vercel dashboard handler keeps partial data and normalized history contracts", async (context) => {
+  const originalEnv = process.env;
+  context.after(() => { process.env = originalEnv; });
+  process.env = { ...originalEnv, MONITORING_LOG: "off", DATA_SOURCE_MODE: "popnix" };
+  let upstreamCalls = 0;
+  const observation = new Date(Date.now() - 60_000).toISOString();
+  context.mock.method(globalThis, "fetch", async (input) => {
+    upstreamCalls++;
+    const url = new URL(input);
+    assert.equal(url.hostname, "flood.pop.in.th");
+    if (url.pathname.includes("overview")) {
+      return Response.json({ stations: [{ id: 22, name: "สถานี mock", river: "คลองบางบัว", wl: 0, measured_at: observation }] });
+    }
+    if (url.pathname.includes("history")) {
+      return Response.json({ id: 22, hours: 24, points: [{ t: observation, wl: -0.1 }] });
+    }
+    return new Response(null, { status: 500 });
+  });
+
+  const dashboard = await callHandler("dashboard", "/api/dashboard");
+  assert.equal(dashboard.status, 200);
+  assert.equal(dashboard.body.status, "partial");
+  assert.equal(dashboard.body.water.waterLevel, 0);
+  assert.equal(dashboard.headers["Vercel-CDN-Cache-Control"], "no-store");
+  const history = await callHandler("water-level/history", "/api/water-level/history?stationId=22&hours=24");
+  assert.equal(history.status, 200);
+  assert.equal(history.body.points[0].waterLevel, -0.1);
+
+  const callsBeforeValidation = upstreamCalls;
+  const rejected = await callHandler("water-level/history", "/api/water-level/history?stationId=23");
+  assert.equal(rejected.status, 400);
+  assert.equal(upstreamCalls, callsBeforeValidation);
 });

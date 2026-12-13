@@ -2,21 +2,23 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
-import { createLineAlertApi } from "./server/line.js";
-import { createPopnixRelay } from "./server/popnix.js";
-import { createSceneRainApi } from "./server/sceneRain.js";
+import { createApiRouter } from "./server/api-router.js";
+import { createSimulationTestApi } from "./simulation-test/api.js";
 
-function registerApiMiddleware(server) {
-  const env = loadEnv(server.config.mode, server.config.envDir, "LINE_");
-  server.middlewares.use(createPopnixRelay());
-  server.middlewares.use(createSceneRainApi());
-  server.middlewares.use(createLineAlertApi(env));
+function registerApiMiddleware(server, includeSimulation = false) {
+  const env = { ...loadEnv(server.config.mode, server.config.envDir, ""), ...process.env };
+  if (includeSimulation) server.middlewares.use(createSimulationTestApi({ env }));
+  server.middlewares.use(createApiRouter({ env }));
 }
 
 const apiMiddleware = {
   name: "civil-flood-api",
-  configureServer: registerApiMiddleware,
-  configurePreviewServer: registerApiMiddleware,
+  configureServer(server) {
+    registerApiMiddleware(server, true);
+  },
+  configurePreviewServer(server) {
+    registerApiMiddleware(server);
+  },
 };
 
 export default defineConfig({

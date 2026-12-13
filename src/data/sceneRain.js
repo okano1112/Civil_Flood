@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { REFRESH_MS } from "../config.js";
+import { MONITORING_POLL_MS } from "../config.js";
 import { SCENE_RAIN_PATH, SCENE_RAIN_SITES, sceneRainStatus } from "../lib/sceneRain.js";
 
-export function useSceneRain(site) {
+export function useSceneRain(site, now) {
   const station = SCENE_RAIN_SITES[site];
   const result = useQuery({
     queryKey: ["scene-rain", site],
@@ -17,9 +17,11 @@ export function useSceneRain(site) {
       }
       return response.json();
     },
-    staleTime: REFRESH_MS,
-    refetchInterval: REFRESH_MS,
+    staleTime: MONITORING_POLL_MS,
+    refetchInterval: MONITORING_POLL_MS,
+    refetchOnWindowFocus: false,
+    refetchIntervalInBackground: false,
     retry: false,
   });
-  return { ...sceneRainStatus(station ? result : {}), name: station?.name };
+  return { ...sceneRainStatus(station ? result : {}, now), name: station?.name };
 }

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import test from "node:test";
-import { createLineAlertApi } from "../server/line.js";
+import { createLineAlertApi, createLineSender } from "../server/line.js";
+import { buildLineFlex } from "../server/alerts/flex-message.js";
 
 const env = {
   LINE_CHANNEL_ACCESS_TOKEN: "test-channel-token",
@@ -91,4 +92,28 @@ test("ส่งคืนสถานะ LINE โดยไม่เปิดเ�
   assert.ok(!JSON.stringify(result.payload).includes("upstream detail"));
   assert.equal(result.headers["Retry-After"], "60");
   assert.match(result.headers["Idempotency-Key"], /^[\da-f-]{36}$/);
+});
+
+test("manual dry run ยังต้องตรวจคีย์และไม่เรียก LINE", async () => {
+  const api = createLineAlertApi({ ...env, ALERT_DRY_RUN: "true" }, { requestLine: () => assert.fail() });
+  assert.equal((await call(api, { headers: { authorization: "Bearer wrong-key" } })).status, 401);
+  const result = await call(api);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.payload, { status: "dry-run" });
+});
+
+test("ตัวส่ง LINE รองรับ Flex ภายใน ส่วน manual API รับข้อความแบบ string", async () => {
+  const flex = buildLineFlex({ message: "รายงานระดับน้ำคลองบางบัว", kind: "daily" });
+  const calls = [];
+  const requestLine = async (_url, request) => {
+    calls.push(JSON.parse(request.body));
+    return new Response(null, { status: 200 });
+  };
+  const sendLine = createLineSender(env, { requestLine });
+  assert.equal((await sendLine(flex, retryKey)).kind, "accepted");
+  assert.deepEqual(calls[0], { to: env.LINE_TARGET_ID, messages: [flex] });
+
+  const api = createLineAlertApi(env, { requestLine });
+  assert.equal((await call(api, { body: JSON.stringify({ message: flex }) })).status, 400);
+  assert.equal(calls.length, 1);
 });
