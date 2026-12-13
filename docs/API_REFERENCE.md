@@ -16,6 +16,8 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 | `GET /api/popnix/{overview,history,rain,river,roads}` | `overview` รับ `w=30,60,180,360,1440` ค่าเริ่มต้น 60 และ `history` รับ `id` เป็นจำนวนเต็มบวกไม่เกิน 9 หลักกับ `h=24,72,168,720` ค่าเริ่มต้น 24 | JSON รูปแบบ POPNIX เดิม รองรับ alias ชื่อ `api_*.php` ตาม routing ของแต่ละ runtime |
 | `POST /api/alerts/check` | Bearer token และ body ว่าง | ตรวจข้อมูลและประเมิน alert ครั้งเดียวบน host ที่มี persistent state |
 | `POST /api/alerts/line` | Bearer token, body JSON มี `message` และ optional header `Idempotency-Key` แบบ UUID | ส่งข้อความผ่าน LINE เมื่อกำหนดค่าหรือคืนผล dry-run |
+| `POST /api/simulation-test` | `scenario=warning` และเพิ่ม `format=flex` สำหรับตัวอย่างการ์ด, body ว่าง | ผลและข้อมูล LINE จำลองใน `steps` และ `flexMessage` เมื่อขอ Flex |
+| `POST /api/simulation-test/send-line` | Bearer `LINE_TEST_API_KEY` บนเว็บ, `scenario=warning\|overflow\|daily`, optional `format=flex`, body ว่าง | ส่งข้อความ **[ทดสอบจำลอง]** ไปยังผู้รับที่ตั้งไว้ฝั่งเซิร์ฟเวอร์และคืน `status: accepted` เมื่อ LINE รับคำขอ |
 
 `/api/dashboard` คืน HTTP 200 และ `status` เป็น `fresh`, `partial` หรือ `unavailable` เพื่อให้หน้าเว็บใช้ชุดที่ยังตอบได้ เมื่อทั้งสามชุด unavailable และมี cooldown ที่ระบุได้ทุกชุด จะคืน `retryAt` แบบ ISO 8601 UTC และ header `Retry-After` เป็นจำนวนวินาที Endpoint รายข้อมูลคืน 503 เมื่อใช้งานไม่ได้ และ 200 พร้อม `dataStatus: "stale"` เมื่อมีข้อมูลที่ยังแสดงได้ Query ที่ผิดคืน 400 และ method ที่ผิดคืน 405 พร้อม `Allow` รายละเอียดการตั้งค่า LINE อยู่ใน [คู่มือ LINE](LINE_ALERT_SETUP.md)
 

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "BimClub · Flex Message Lab",
-    "description": "เริ่ม Vite ด้วย npm run dev และตั้ง baseUrl ให้ตรงกับ URL ที่เปิดอยู่ กลุ่มดูตัวอย่างใช้ทดลองและเปิดแท็บ Visualize ใน Postman กลุ่มส่งจริงต้องกำหนด lineAlertApiKey เฉพาะใน Postman เครื่องนี้ แล้วเลือกกด Send ทีละคำขอเพื่อส่งไปยังปลายทางที่กำหนดบนเซิร์ฟเวอร์",
+    "description": "ตั้ง baseUrl เป็นโดเมนเว็บที่ deploy แล้วหรือ URL ของ Vite กลุ่มดูตัวอย่างเปิดแท็บ Visualize ได้โดยไม่ใช้คีย์ กลุ่มส่งจริงให้ตั้ง lineAlertApiKey ใน Postman เครื่องนี้เป็น LINE_TEST_API_KEY สำหรับเว็บ หรือ LINE_ALERT_API_KEY สำหรับ localhost แล้วกด Send ทีละคำขอ",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -203,7 +203,7 @@
     },
     {
       "name": "ส่ง LINE จริง · กด Send ทีละรายการ",
-      "description": "คำขอในกลุ่มนี้ส่งการ์ดทดสอบไปยัง LINE จริง ใช้ Bearer token จาก lineAlertApiKey ซึ่งมีค่าตรงกับ LINE_ALERT_API_KEY ฝั่งเซิร์ฟเวอร์",
+      "description": "คำขอในกลุ่มนี้ส่งการ์ดทดสอบไปยัง LINE จริง ตั้งตัวแปร lineAlertApiKey ให้ตรงกับ LINE_TEST_API_KEY บนเว็บ หรือ LINE_ALERT_API_KEY เมื่อรันจาก localhost",
       "auth": {
         "type": "bearer",
         "bearer": [

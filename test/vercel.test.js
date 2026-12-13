@@ -28,8 +28,11 @@ test("Vercel สงวนเส้นทาง API, assets, โลโก้ แ�
   assert.equal(fallback.destination, "/index.html");
   assert.equal(pagePaths.test("/water"), true);
   assert.equal(pagePaths.test("/river"), true);
+  assert.equal(pagePaths.test("/simulation-test"), true);
   assert.equal(pagePaths.test("/api"), false);
   assert.equal(pagePaths.test("/api/popnix/river"), false);
+  assert.equal(pagePaths.test("/api/simulation-test"), false);
+  assert.equal(pagePaths.test("/api/simulation-test/send-line"), false);
   assert.equal(pagePaths.test("/assets/index.js"), false);
   assert.equal(pagePaths.test("/bimclub-logo.png"), false);
   assert.equal(pagePaths.test("/spu-logo.png"), false);
@@ -123,6 +126,54 @@ test("Vercel Functions เรียกข้อมูลระดับน้ำ
     ["https://weather.bangkok.go.th/rain/PageMap/GetDataForUpdate", "POST"],
     ["https://api.line.me/v2/bot/message/push", "POST"],
   ]);
+});
+
+test("Vercel serves a synthetic LINE preview and protects the separate test send endpoint", async (context) => {
+  const originalEnv = process.env;
+  context.after(() => { process.env = originalEnv; });
+  const testTarget = "U" + "1".repeat(32);
+  process.env = {
+    ...originalEnv,
+    ALERT_DRY_RUN: "true",
+    LINE_CHANNEL_ACCESS_TOKEN: "mock-line-channel-token",
+    LINE_TARGET_ID: "U" + "0".repeat(32),
+    LINE_TEST_API_KEY: "mock-hosted-test-key",
+    LINE_TEST_TARGET_ID: testTarget,
+    LINE_PUBLIC_BASE_URL: "https://flood.example.com",
+    LINE_TEST_IMAGE_URL: "",
+  };
+  const pushes = [];
+  context.mock.method(globalThis, "fetch", async (input, options) => {
+    pushes.push({ url: String(input), method: options.method, body: JSON.parse(options.body) });
+    return new Response(null, { status: 200 });
+  });
+
+  const query = "?scenario=warning&format=flex";
+  const preview = await callHandler("simulation-test", `/api/simulation-test${query}`, { method: "POST" });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.body.steps[0].waterLevel, 0.9);
+  assert.equal(preview.body.flexMessage.type, "flex");
+  assert.deepEqual(pushes, []);
+
+  const sendUrl = `/api/simulation-test/send-line${query}`;
+  const denied = await callHandler("simulation-test/send-line", sendUrl, {
+    method: "POST",
+    headers: { host: "flood.example.com", origin: "https://flood.example.com" },
+  });
+  assert.equal(denied.status, 401);
+  assert.deepEqual(pushes, []);
+
+  const sent = await callHandler("simulation-test/send-line", sendUrl, {
+    method: "POST",
+    headers: { authorization: "Bearer mock-hosted-test-key" },
+  });
+  assert.equal(sent.status, 200);
+  assert.deepEqual(sent.body.flexMessage, preview.body.flexMessage);
+  assert.deepEqual(pushes, [{
+    url: "https://api.line.me/v2/bot/message/push",
+    method: "POST",
+    body: { to: testTarget, messages: [preview.body.flexMessage] },
+  }]);
 });
 
 test("normalized Vercel dashboard handler keeps partial data and normalized history contracts", async (context) => {

@@ -3,12 +3,10 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { createApiRouter } from "./server/api-router.js";
-import { createSimulationTestApi } from "./simulation-test/api.js";
 
-function registerApiMiddleware(server, includeSimulation = false) {
+function registerApiMiddleware(server, localSimulation = false) {
   const env = { ...loadEnv(server.config.mode, server.config.envDir, ""), ...process.env };
-  if (includeSimulation) server.middlewares.use(createSimulationTestApi({ env }));
-  server.middlewares.use(createApiRouter({ env }));
+  server.middlewares.use(createApiRouter({ env, localSimulation }));
 }
 
 const apiMiddleware = {
