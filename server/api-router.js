@@ -1,3 +1,4 @@
+import { createSimulationTestApi } from "../simulation-test/api.js";
 import { POPNIX_RELAY_PATH } from "../src/data-sources.js";
 import { SCENE_RAIN_PATH } from "../src/lib/sceneRain.js";
 import { createAlertCheckApi } from "./alerts/check-api.js";
@@ -9,7 +10,7 @@ import { createRainForecast } from "./providers/rainForecast.js";
 import { createPopnixRelay } from "./popnix.js";
 import { createSceneRainApi } from "./sceneRain.js";
 
-export function createApiRouter({ env = process.env, request, now = Date.now } = {}) {
+export function createApiRouter({ env = process.env, request, now = Date.now, localSimulation = false } = {}) {
   const log = env.MONITORING_LOG === "off" ? undefined : (event) => console.info(JSON.stringify(event));
   // Keep one POPNIX client for both the dashboard and the old map routes.
   const popnixClient = createPopnixClient({ request, now, log });
@@ -18,6 +19,7 @@ export function createApiRouter({ env = process.env, request, now = Date.now } =
   const popnixApi = createPopnixRelay({ client: popnixClient, now });
   const sceneRainApi = createSceneRainApi({ request, now, log });
   const lineApi = createLineAlertApi(env);
+  const simulationApi = createSimulationTestApi({ env, hosted: !localSimulation });
   const getForecast = env.ALERT_RAIN_FORECAST_ENABLED === "true" ? createRainForecast({ request, now }) : undefined;
   const alertCheckApi = createAlertCheckApi(env, { getWater: service.getWater, getForecast, now });
 
@@ -27,6 +29,7 @@ export function createApiRouter({ env = process.env, request, now = Date.now } =
     if (path.startsWith(SCENE_RAIN_PATH)) return sceneRainApi(incoming, outgoing, next);
     if (path === "/api/alerts/line") return lineApi(incoming, outgoing, next);
     if (path === "/api/alerts/check") return alertCheckApi(incoming, outgoing, next);
+    if (path === "/api/simulation-test" || path === "/api/simulation-test/send-line") return simulationApi(incoming, outgoing, next);
     return next();
   }
 
