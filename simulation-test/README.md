@@ -8,11 +8,10 @@
 
 ## ส่งการ์ดทดสอบเข้ามือถือ
 
-1. **เว็บจริง** ตั้ง `LINE_TEST_API_KEY` และ `LINE_CHANNEL_ACCESS_TOKEN` ใน environment ฝั่งเซิร์ฟเวอร์ของ Vercel แล้วกำหนดผู้รับตามย่อหน้าด้านล่างก่อน deploy ใหม่ เมื่อเปิด `/simulation-test` ให้กรอก `LINE_TEST_API_KEY` ในช่องคีย์สำหรับส่ง LINE ระบบใช้คีย์กับคำขอส่งจริงและล้างค่าหลัง LINE ตอบรับ
-2. **เครื่องพัฒนา** ตั้ง `LINE_CHANNEL_ACCESS_TOKEN` และ `ALERT_DRY_RUN=false` ใน `.env.local` แล้วกำหนดผู้รับและเริ่ม Vite ใหม่ ใช้ `localhost` หรือ loopback ของเครื่องที่รัน Vite
-3. กด **ส่ง LINE จริง · เฝ้าระวัง** หนึ่งครั้งเพื่อส่งการ์ด **[ทดสอบจำลอง]** ไปยังแชตที่ตั้งไว้ ผล `accepted` หมายถึง LINE รับคำขอ ให้ยืนยันการได้รับข้อความจากแชตของผู้รับ [เงื่อนไข Push Message ของ LINE](https://developers.line.biz/en/reference/messaging-api/#send-push-message)
+1. **เครื่องพัฒนา** ตั้ง `LINE_CHANNEL_ACCESS_TOKEN` และ `ALERT_DRY_RUN=false` ใน `.env.local` แล้วกำหนดผู้รับและเริ่ม Vite ใหม่ เปิดหน้าผ่าน `localhost` หรือ `127.0.0.1` เพื่อส่งจากเบราว์เซอร์โดยไม่กรอกคีย์
+2. กด **ส่ง LINE จริง · เฝ้าระวัง** เพื่อส่งการ์ด **[ทดสอบจำลอง]** ไปยังแชตที่ตั้งไว้ ผล `accepted` หมายถึง LINE รับคำขอ ให้ตรวจดูในแชตของผู้รับ [เงื่อนไข Push Message ของ LINE](https://developers.line.biz/en/reference/messaging-api/#send-push-message)
 
-บนเว็บจริง `LINE_TEST_API_KEY` เป็นตัวเปิดการกดส่งทดสอบ ส่วน `ALERT_DRY_RUN` ใช้ควบคุมการแจ้งเตือนในระบบแยกกัน
+บนเว็บจริง เปิดตัวอย่างได้โดยไม่กรอกคีย์และใช้ปุ่มไปที่ LINE Official Account Manager เพื่อสร้างบรอดแคสต์ การส่งการ์ดทดสอบเข้าแชตเดียวผ่าน Postman บนเว็บใช้ `LINE_TEST_API_KEY` และผู้รับที่ตั้งไว้ฝั่งเซิร์ฟเวอร์ [ตั้งค่า Broadcast](../docs/LINE_ALERT_SETUP.md#broadcast-ถึงเพื่อนทั้งหมด)
 
 การส่งทดสอบใช้ `LINE_TEST_TARGET_ID` ก่อน หากเว้นว่างจะใช้ `LINE_TARGET_ID` ซึ่งเป็นผู้รับของระบบแจ้งเตือน เลือก User ID ของเพื่อนใน Messaging API สำหรับส่งส่วนตัว หรือ Group ID ของกลุ่มที่มีทั้งเพื่อนและ LINE Official Account สำหรับส่งให้ทีม [การหา User ID](https://developers.line.biz/en/docs/messaging-api/getting-user-ids/) · [การส่งเข้าแชตกลุ่ม](https://developers.line.biz/en/docs/messaging-api/group-chats/)
 

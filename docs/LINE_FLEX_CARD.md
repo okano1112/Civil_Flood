@@ -65,13 +65,13 @@ node --test test/flex-message.test.js test/alert-service.test.js simulation-test
 
 ## ทดสอบบนมือถือและเปิดใช้งานอัตโนมัติ
 
-1. บนเว็บจริง ตั้ง `LINE_TEST_API_KEY` กับ `LINE_CHANNEL_ACCESS_TOKEN` ฝั่งเซิร์ฟเวอร์ พร้อมตั้งผู้รับ แล้วกรอกคีย์ทดสอบที่หน้าจำลอง วิธีตั้งค่าบน Vite อยู่ในคู่มือหน้าทดสอบ [คู่มือหน้าทดสอบ LINE](../simulation-test/README.md#ส่งการ์ดทดสอบเข้ามือถือ)
-2. กด **ส่ง LINE จริง · เฝ้าระวัง** ในหน้า `/simulation-test` หรือส่งคำขอชื่อเดียวกันใน Postman ระบบใช้ `LINE_TEST_TARGET_ID` หรือ `LINE_TARGET_ID` เมื่อเว้นว่าง ผล `accepted` หมายถึง LINE รับคำขอแล้ว ให้ตรวจการได้รับข้อความในแชตของผู้รับ [เงื่อนไข Push Message ของ LINE](https://developers.line.biz/en/reference/messaging-api/#send-push-message)
+1. กด **ส่ง LINE จริง · เฝ้าระวัง** จาก Vite บนเครื่องพัฒนา หรือใช้ Postman สำหรับ API ส่งทดสอบบนเว็บ ระบบใช้ `LINE_TEST_TARGET_ID` หรือ `LINE_TARGET_ID` เมื่อเว้นว่าง ผล `accepted` หมายถึง LINE รับคำขอแล้ว ให้ตรวจการได้รับข้อความในแชตของผู้รับ [คู่มือหน้าทดสอบ LINE](../simulation-test/README.md#ส่งการ์ดทดสอบเข้ามือถือ)
+2. สำหรับประกาศถึงเพื่อนทั้งหมด ให้กด **เปิด LINE Official Account Manager** ในหน้าทดสอบบนเว็บ สำหรับการ์ดแจ้งเตือนอัตโนมัติ ใช้ `LINE_DELIVERY_MODE=broadcast` คู่กับ `LINE_MESSAGE_FORMAT=flex` ใน worker [ตั้งค่า Broadcast](LINE_ALERT_SETUP.md#broadcast-ถึงเพื่อนทั้งหมด)
 3. ตั้ง `ALERT_DRY_RUN=true` และเริ่ม Dev Server ใหม่หลังทดสอบเสร็จ สำหรับระบบจริง ให้ทดสอบรอบอัตโนมัติด้วย dry run บน VM ที่มีไฟล์สถานะถาวร แล้วตั้ง `ALERTS_ENABLED=true` และ `ALERT_DRY_RUN=false` เมื่อพร้อมใช้ผู้รับจริง [เปิด worker หรือ HTTP scheduler](LINE_ALERT_SETUP.md#เลือกวิธีเรียกอัตโนมัติ)
 
 ## เส้นทางของข้อความในระบบ
 
 1. Worker หรือ scheduler อ่านระดับน้ำจาก monitoring service ตรวจความสด สถานะ และเกณฑ์สถานีก่อนสร้างเหตุแจ้งเตือน [ตัวประเมินเหตุ](../server/alerts/service.js)
 2. ตัวสร้าง Flex ประกอบ `header`, `hero`, `body` และ `footer` และเติม `altText` สำหรับการแจ้งเตือน จากนั้นระบบบันทึก payload และ retry key เดิมไว้สำหรับกรณีที่ต้องลองส่งซ้ำ [ตัวสร้างการ์ด](../server/alerts/flex-message.js)
-3. ตัวส่งฝั่ง server เรียก LINE Push API โดยใช้ `LINE_TARGET_ID` ที่กำหนดไว้ `POST /api/alerts/line` เป็นช่องทางแยกสำหรับระบบที่ต้องส่งข้อความ `{ "message": "..." }` โดยตรง ส่วนการ์ดระดับน้ำอัตโนมัติสร้างจากเหตุที่ backend ประเมิน [ตัวส่ง LINE](../server/line.js)
+3. ตัวส่งอัตโนมัติเรียก LINE Push API โดยใช้ `LINE_TARGET_ID` หรือเรียก LINE Broadcast API สำหรับเพื่อนของบัญชี OA ตาม `LINE_DELIVERY_MODE` เส้นทาง `POST /api/alerts/line` ใช้ Push สำหรับระบบที่ส่งข้อความ `{ "message": "..." }` โดยตรง [ตัวส่ง LINE](../server/line.js)
 
