@@ -12,13 +12,14 @@
 ## ตั้งค่า LINE Messaging API
 
 1. ใช้ LINE Official Account ของโครงการหรือบัญชีทดสอบ เปิด Messaging API ใน LINE Official Account Manager แล้วออก Channel access token จาก LINE Developers Console [คู่มือเริ่มใช้ Messaging API](https://developers.line.biz/en/docs/messaging-api/getting-started/)
-2. เพิ่ม Official Account เป็นเพื่อนของบัญชีทดสอบ และใช้ user ID ของผู้รับจาก channel เดียวกันใน `LINE_TARGET_ID` ระบบรองรับ ID ที่ LINE ออกให้สำหรับผู้ใช้ กลุ่ม และห้องสนทนา ให้ตรวจสิทธิ์และเงื่อนไขของผู้รับก่อนใช้งาน [การหา user ID](https://developers.line.biz/en/docs/messaging-api/getting-user-ids/) · [เงื่อนไข Push Message](https://developers.line.biz/en/reference/messaging-api/#send-push-message)
-3. สร้าง `LINE_ALERT_API_KEY` ด้วย `node -p 'require("node:crypto").randomBytes(32).toString("hex")'` เก็บคีย์ไว้ที่ backend และ scheduler ที่ได้รับอนุญาต เก็บ token และ target ไว้ที่ backend เท่านั้น ใช้ `.env.local` สำหรับเครื่องส่วนตัวหรือ secret manager/ไฟล์ environment ของบริการบน VM
+2. กรณีส่งแบบ Push ให้เพิ่ม Official Account เป็นเพื่อนของบัญชีทดสอบ แล้วตั้ง `LINE_TARGET_ID` จาก channel เดียวกัน ระบบรองรับ ID ผู้ใช้ กลุ่ม และห้องสนทนา [การหา user ID](https://developers.line.biz/en/docs/messaging-api/getting-user-ids/) · [เงื่อนไข Push Message](https://developers.line.biz/en/reference/messaging-api/#send-push-message)
+3. กรณีใช้ HTTP scheduler หรือ manual API ให้สร้าง `LINE_ALERT_API_KEY` ด้วย `node -p 'require("node:crypto").randomBytes(32).toString("hex")'` แล้วเก็บไว้ที่ backend และระบบที่เรียก การรัน worker โดยตรงใช้ Channel access token ที่ฝั่งเซิร์ฟเวอร์และข้ามขั้นตอนสร้างคีย์นี้ได้
 
 | ตัวแปร | ค่าเริ่มต้น | การใช้งาน |
 | --- | --- | --- |
 | `LINE_CHANNEL_ACCESS_TOKEN` | ว่าง | Token ของ channel ที่ใช้ส่งจริง |
-| `LINE_TARGET_ID` | ว่าง | ผู้รับที่กำหนดฝั่ง server หนึ่งรายการ |
+| `LINE_DELIVERY_MODE` | `push` | ตั้ง `broadcast` เพื่อให้ระบบอัตโนมัติส่งถึงเพื่อนของ OA |
+| `LINE_TARGET_ID` | ว่าง | ผู้รับ Push หนึ่งรายการ ใช้กับ manual API และเป็นตัวสำรองสำหรับผู้รับการ์ดทดสอบ |
 | `LINE_ALERT_API_KEY` | ว่าง | Bearer key สำหรับเส้นทาง LINE ทั้งสอง ใช้คีย์คนละตัวกับ Channel access token |
 | `LINE_MESSAGE_FORMAT` | `text` | ตั้ง `flex` เพื่อใช้การ์ดกราฟิกกับรายงานประจำวันและแจ้งเตือนอัตโนมัติ |
 | `LINE_PUBLIC_BASE_URL` | ว่าง | Origin HTTPS สาธารณะของเว็บสำหรับปุ่มเปิดเว็บและภาพคลื่น APNG ของรายงาน |
@@ -39,6 +40,24 @@
 | `ALERT_OUTAGE_SECONDS` | `1200` | ระยะตั้งแต่ตรวจรอบแรกแล้วไม่พบข้อมูลสด ก่อนสร้างเหตุข้อมูลขาดช่วง (60–86400 วินาที) |
 | `ALERT_MAX_MESSAGES_PER_DAY` | `10` | จำนวนเหตุที่สำรองสิทธิ์ส่งต่อวันของระบบอัตโนมัติ (1–1000) |
 | `ALERT_MAX_MESSAGES_PER_MONTH` | `100` | จำนวนเหตุที่สำรองสิทธิ์ส่งต่อเดือนของระบบอัตโนมัติ (1–10000) |
+
+## Broadcast ถึงเพื่อนทั้งหมด
+
+**ส่งเองโดยไม่กรอกคีย์** เปิด LINE Official Account Manager → เลือก BimClub → **สร้างบรอดแคสต์** → **เพื่อนทั้งหมด** → ตรวจตัวอย่างและจำนวนผู้รับก่อนส่ง ใช้สิทธิ์ผู้ดูแล LINE OA ที่มีอยู่ หน้า `/simulation-test` บนเว็บมีปุ่มไปที่ Manager และยังดูตัวอย่าง Flex ได้ [LINE Official Account Manager](https://manager.line.biz/) · [คู่มือ LINE เรื่องบรอดแคสต์](https://lineforbusiness.com/th/helpcenter/line-oa/manual/sales)
+
+**ให้ BimClub ส่งอัตโนมัติ** ตั้งค่าต่อไปนี้ใน environment ของ Node worker บน VM ที่มีไฟล์สถานะถาวร นำ Channel access token ของบัญชี BimClub มาใส่ใน `LINE_CHANNEL_ACCESS_TOKEN` ฝั่งเซิร์ฟเวอร์ครั้งเดียว หากมี token ของ channel นี้อยู่แล้วให้ใช้ค่าเดิม
+
+```dotenv
+LINE_DELIVERY_MODE=broadcast
+LINE_MESSAGE_FORMAT=flex
+ALERT_RUNNER=worker
+ALERTS_ENABLED=true
+ALERT_DRY_RUN=true
+```
+
+ตั้ง `ALERT_STATE_PATH` เป็นไฟล์สถานะแบบ absolute path ที่ worker เขียนได้ เริ่ม worker แล้วตรวจผล `dry-run` สำหรับรอบที่มีเหตุ เมื่อพร้อมให้ส่งจริง ค่อยตั้ง `ALERT_DRY_RUN=false` แล้วเริ่ม worker ใหม่ LINE จะส่งถึงเพื่อนที่รับข้อความจาก OA ได้ ระบบ Broadcast อัตโนมัติไม่ต้องใช้ `LINE_TARGET_ID` และ worker ไม่ต้องใช้ `LINE_ALERT_API_KEY` หากยังทดสอบส่งเข้าแชตเดียว ให้คง `LINE_TEST_TARGET_ID` ไว้สำหรับการทดสอบ
+
+LINE นับโควตาตามจำนวนผู้รับและอาจปฏิเสธทั้งรอบหากโควตาคงเหลือไม่พอ เพดาน `ALERT_MAX_MESSAGES_PER_*` ใน BimClub นับรอบแจ้งเตือน ให้ตรวจโควตา LINE OA ตามจำนวนเพื่อนก่อนเปิดส่งจริง เมื่อสลับระหว่าง Push และ Broadcast เหตุเดิมที่เริ่มส่งไปแล้วจะไม่ retry ไปยังกลุ่มใหม่ [Broadcast API](https://developers.line.biz/en/reference/messaging-api/#send-broadcast-message) · [โควตาและ HTTP 429](https://developers.line.biz/en/docs/messaging-api/handling-http-429-errors/)
 
 ## เลือกวิธีเรียกอัตโนมัติ
 

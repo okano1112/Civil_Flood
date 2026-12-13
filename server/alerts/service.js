@@ -215,6 +215,7 @@ export function createAlertService({
 } = {}) {
   if (env.ALERTS_ENABLED !== "true" || !getWater) return null;
   const dryRun = env.ALERT_DRY_RUN !== "false";
+  const delivery = env.LINE_DELIVERY_MODE?.trim() || "push";
   const config = {
     maxWaterAgeMs: monitoringConfig(env).freshWaterSeconds * 1_000,
     cooldownMs: numberSetting(env.ALERT_COOLDOWN_SECONDS, 900, 0, 86_400) * 1_000,
@@ -227,7 +228,7 @@ export function createAlertService({
     dailyReportMinute: env.ALERT_DAILY_REPORT_ENABLED === "true" ? dailyReportMinute(env.ALERT_DAILY_REPORT_TIME) : null,
   };
   const storage = store ?? createFileAlertStore(env.ALERT_STATE_PATH, { dryRun });
-  const sendLine = createLineSender(env, { requestLine, timeoutMs: 4_000, dryRun });
+  const sendLine = createLineSender(env, { requestLine, timeoutMs: 4_000, dryRun, delivery });
   if (!storage || !sendLine) return null;
 
   function recordEvent(state, event, status, date, reason = null) {
@@ -343,6 +344,11 @@ export function createAlertService({
       recordEvent(state, event, "failed", checkedAt, expired ? "expired" : "attempt-limit");
       return finish("failed");
     }
+    if (event.attempts > 0 && (event.delivery ?? "push") !== delivery) {
+      state.pending[pendingSlot] = null;
+      recordEvent(state, event, "failed", checkedAt, "delivery-mode-changed");
+      return finish("failed");
+    }
 
     const lastSentAt = state.lastSentAt[event.kind];
     if (event.kind !== "daily" && lastSentAt !== undefined && checkedAt - lastSentAt < config.cooldownMs) {
@@ -365,10 +371,11 @@ export function createAlertService({
       expireDailyEvent(state, event, attemptAt);
       return finish("failed");
     }
+    event.delivery = delivery;
     event.attempts += 1;
     const retryDelayMs = INITIAL_RETRY_DELAY_MS * 2 ** (event.attempts - 1);
     event.availableAt = attemptAt + retryDelayMs + randomInt(RETRY_JITTER_MS + 1);
-    // Save the exact message and key before LINE so a restart can retry the same request.
+    // A restart can retry the same message, key and delivery mode.
     await storage.save(state);
     if (event.kind === "daily") {
       const sendAt = now();

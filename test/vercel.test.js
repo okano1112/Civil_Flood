@@ -31,6 +31,7 @@ test("Vercel สงวนเส้นทาง API, assets, โลโก้ แ�
   assert.equal(pagePaths.test("/simulation-test"), true);
   assert.equal(pagePaths.test("/api"), false);
   assert.equal(pagePaths.test("/api/popnix/river"), false);
+  assert.equal(pagePaths.test("/api/simulation"), false);
   assert.equal(pagePaths.test("/api/simulation-test"), false);
   assert.equal(pagePaths.test("/api/simulation-test/send-line"), false);
   assert.equal(pagePaths.test("/assets/index.js"), false);
@@ -40,6 +41,31 @@ test("Vercel สงวนเส้นทาง API, assets, โลโก้ แ�
   assert.equal(pagePaths.test("/line/canal-alert.png"), false);
   assert.equal(pagePaths.test("/lineup"), true);
   assert.equal(config.build.env.NODEJS_HELPERS, "0");
+});
+
+test("Vercel ส่งผลจำลองน้ำล้นหรือเปิดหน้ากราฟด้วยค่าเดียวกัน", async () => {
+  const endpoint = "/api/simulation";
+  const result = await callHandler("simulation", `${endpoint}?stage=15&sensor=20`);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, {
+    simulation: true, bankCm: 0, stageCm: 15, sensorCm: 20, overflowCm: 15,
+    label: "น้ำล้นขอบคลอง", tone: "warning", deltaCm: 15, overflow: true,
+  });
+  const defaultResult = await callHandler("simulation", endpoint);
+  assert.equal(defaultResult.body.stageCm, -15);
+  assert.equal(defaultResult.body.sensorCm, 0);
+  assert.equal(defaultResult.body.overflowCm, 0);
+  const bank = await callHandler("simulation", `${endpoint}?stage=0&sensor=100`);
+  assert.equal(bank.body.overflow, false);
+  const page = await callHandler("simulation", `${endpoint}?view=page&stage=15&sensor=20`);
+  assert.equal(page.status, 302);
+  assert.equal(page.headers.Location, "/simulation?stage=15&sensor=20");
+  for (const query of ["stage=41", "sensor=-1", "stage=1.2", "stage=0&stage=1", "view=", "other=10"]) {
+    assert.equal((await callHandler("simulation", `${endpoint}?${query}`)).status, 400);
+  }
+  const method = await callHandler("simulation", endpoint, { method: "POST" });
+  assert.equal(method.status, 405);
+  assert.equal(method.headers.Allow, "GET");
 });
 
 test("Vercel รวม API ข้อมูลตรวจวัดไว้ใน Function เดียวและอยู่ในโควตา Hobby", async () => {
