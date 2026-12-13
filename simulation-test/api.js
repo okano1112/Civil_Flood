@@ -196,13 +196,14 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
   const dryRunOff = env.ALERT_DRY_RUN === "false";
   const keyName = hosted ? "LINE_TEST_API_KEY" : "LINE_ALERT_API_KEY";
   const apiKey = Buffer.from(env[keyName]?.trim() ?? "");
-  const enabled = hosted ? apiKey.length > 0 : dryRunOff;
+  const enabled = dryRunOff && (!hosted || apiKey.length > 0);
   const target = env.LINE_TEST_TARGET_ID?.trim() || env.LINE_TARGET_ID;
   const flexEnv = hosted && !env.LINE_PUBLIC_BASE_URL?.trim()
     ? { ...env, LINE_PUBLIC_BASE_URL: BROADCAST_ADMIN_ORIGIN } : env;
   const sendLine = enabled ? createLineSender({ ...env, LINE_TARGET_ID: target }, { requestLine, timeoutMs: 4_000 }) : null;
   const localBroadcastEnabled = !hosted && dryRunOff && env.LINE_TEST_BROADCAST_ENABLED === "true";
-  const hostedBroadcastEnabled = hosted && (env.VERCEL_ENV === undefined || env.VERCEL_ENV === "production");
+  const canonicalHosted = hosted && (env.VERCEL_ENV === undefined || env.VERCEL_ENV === "production");
+  const hostedBroadcastEnabled = canonicalHosted && dryRunOff && env.LINE_TEST_BROADCAST_ENABLED === "true";
   const broadcastAdmin = (localBroadcastEnabled || hostedBroadcastEnabled)
     ? createBroadcastAdmin(env.LINE_CHANNEL_ACCESS_TOKEN?.trim(), now) : null;
   const broadcastLine = broadcastAdmin
@@ -254,7 +255,7 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
   }
 
   function isCanonicalHostedRequest(request) {
-    return hostedBroadcastEnabled && request.headers.host === BROADCAST_ADMIN_HOST;
+    return canonicalHosted && request.headers.host === BROADCAST_ADMIN_HOST;
   }
 
   function handleBroadcastAdmin(request, response) {
@@ -269,9 +270,10 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
       return send(response, 403, { error: "เปิดลิงก์ผู้ดูแลบนเว็บ BimClub เพื่อส่งบรอดแคสต์" });
     }
     if (!hasEmptyBody(request)) return send(response, 400, { error: "Request body must be empty" });
-    if (!broadcastAdmin) return send(response, 503, { error: "ยังไม่ได้ตั้งค่า LINE Broadcast บนเว็บ" });
+    if (!hostedBroadcastEnabled) return send(response, 503, { error: "ตั้ง LINE_TEST_BROADCAST_ENABLED=true และ ALERT_DRY_RUN=false ใน Vercel Production แล้ว redeploy" });
+    if (!broadcastAdmin) return send(response, 503, { error: "ยังไม่ได้ตั้ง LINE_CHANNEL_ACCESS_TOKEN บนเว็บ" });
     const cookie = broadcastAdmin.sessionCookie(request.headers["x-bimclub-admin-link"]);
-    if (!cookie) return send(response, 401, { error: "ลิงก์ผู้ดูแลใช้ไม่ได้หรือหมดอายุแล้ว" });
+    if (!cookie) return send(response, 401, { error: "ลิงก์ผู้ดูแลใช้ไม่ได้หรือหมดอายุแล้ว ตรวจว่า LINE_CHANNEL_ACCESS_TOKEN ในเครื่องและ Vercel Production เป็นค่าเดียวกัน" });
     return send(response, 200, { authorized: true }, { "Set-Cookie": cookie });
   }
 
@@ -313,7 +315,9 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
     if (!format || !FLEX_SCENARIOS.includes(scenario)) {
       return send(response, 400, { error: "เลือก scenario=warning, overflow หรือ daily และเพิ่ม format=flex หากต้องการการ์ด" });
     }
-    if (!enabled) return send(response, 503, { error: "ตั้ง ALERT_DRY_RUN=false ใน .env.local แล้วเริ่ม Dev Server ใหม่" });
+    if (!enabled) return send(response, 503, { error: hosted
+      ? "ตั้ง ALERT_DRY_RUN=false ใน Vercel Production แล้ว redeploy"
+      : "ตั้ง ALERT_DRY_RUN=false ใน .env.local แล้วเริ่ม Dev Server ใหม่" });
     if (!sendLine) {
       return send(response, 503, { error: "ตั้ง LINE_CHANNEL_ACCESS_TOKEN และผู้รับ LINE_TEST_TARGET_ID หรือ LINE_TARGET_ID ให้ถูกต้องบนเซิร์ฟเวอร์" });
     }

@@ -12,7 +12,7 @@
 2. หากส่งจากเว็บจริง กด **เปิดหน้าส่งบนเว็บจริง** จากหน้าในเครื่อง ระบบจะเปิดลิงก์ผู้ดูแลบน `civil-flood.vercel.app/simulation-test` ในเบราว์เซอร์เดิม เปิดลิงก์ภายใน 5 นาทีเพื่อรับสิทธิ์ส่งในเบราว์เซอร์เป็นเวลา 8 ชั่วโมง สำหรับการส่งจากเครื่องให้ใช้หน้า Vite ต่อได้เลย
 3. เลือก **ดูตัวอย่าง Flex** ของกรณีที่ต้องการ กด **ส่งการ์ดนี้ถึงเพื่อนทั้งหมด** ตรวจกรณีและผู้รับ แล้วกด **ยืนยันส่ง LINE จริง** ระบบใช้โทเคนฝั่งเซิร์ฟเวอร์โดยไม่ต้องกรอกคีย์หรือระบุ `LINE_TARGET_ID`
 
-โปรเจกต์ `civil-flood` บน Vercel ใช้ `LINE_CHANNEL_ACCESS_TOKEN` ค่าเดียวกับเครื่อง ตั้งเป็น Secret ใน Production เพื่อให้เว็บยืนยันลิงก์และส่งจาก OA เดียวกัน หน้าเว็บจริงเปิดให้ทุกคนดูตัวอย่างได้ และแสดงปุ่มส่งเฉพาะในเบราว์เซอร์ที่ได้รับสิทธิ์ ลิงก์ผู้ดูแลใช้เปิดสิทธิ์ส่ง จึงควรเก็บไว้กับผู้ดูแลเท่านั้น [หน้าจำลองบนเว็บจริง](https://civil-flood.vercel.app/simulation-test) · [การตั้ง Environment Variables บน Vercel](https://vercel.com/docs/environment-variables)
+โปรเจกต์ `civil-flood` บน Vercel ใช้ `LINE_CHANNEL_ACCESS_TOKEN` ค่าเดียวกับเครื่อง ตั้งเป็น Secret ใน Production และตั้ง `LINE_TEST_BROADCAST_ENABLED=true` กับ `ALERT_DRY_RUN=false` ใน Production แล้ว Redeploy เพื่อให้เว็บยืนยันลิงก์และส่งจาก OA เดียวกัน หน้าเว็บจริงเปิดให้ทุกคนดูตัวอย่างได้ และแสดงปุ่มส่งเฉพาะในเบราว์เซอร์ที่ได้รับสิทธิ์ ลิงก์ผู้ดูแลใช้เปิดสิทธิ์ส่ง จึงควรเก็บไว้กับผู้ดูแลเท่านั้น [หน้าจำลองบนเว็บจริง](https://civil-flood.vercel.app/simulation-test) · [การตั้ง Environment Variables บน Vercel](https://vercel.com/docs/environment-variables)
 
 ### เมื่อเพื่อนไม่ได้รับการ์ด
 
@@ -27,7 +27,7 @@
 1. **เครื่องพัฒนา** ตั้ง `LINE_CHANNEL_ACCESS_TOKEN` และ `ALERT_DRY_RUN=false` ใน `.env.local` แล้วกำหนดผู้รับและเริ่ม Vite ใหม่ เปิดหน้าผ่าน `localhost` หรือ `127.0.0.1` เพื่อส่งจากเบราว์เซอร์โดยไม่กรอกคีย์
 2. กด **ส่งเข้าแชตเดียว · เฝ้าระวัง** เพื่อส่งการ์ด **[ทดสอบจำลอง]** ไปยังแชตที่ตั้งไว้ ผล `accepted` หมายถึง LINE รับคำขอ ให้ตรวจดูในแชตของผู้รับ [เงื่อนไข Push Message ของ LINE](https://developers.line.biz/en/reference/messaging-api/#send-push-message)
 
-การส่งการ์ดทดสอบเข้าแชตเดียวผ่าน Postman บนเว็บใช้ `LINE_TEST_API_KEY` และผู้รับที่ตั้งไว้ฝั่งเซิร์ฟเวอร์ หากต้องการส่งถึงเพื่อนทั้งหมด ให้ใช้ [ปุ่ม Broadcast](#ส่ง-broadcast-ถึงเพื่อนทั้งหมด)
+การส่งการ์ดทดสอบเข้าแชตเดียวผ่าน Postman บนเว็บใช้ `LINE_TEST_API_KEY`, `ALERT_DRY_RUN=false` และผู้รับที่ตั้งไว้ฝั่งเซิร์ฟเวอร์ หากต้องการส่งถึงเพื่อนทั้งหมด ให้ใช้ [ปุ่ม Broadcast](#ส่ง-broadcast-ถึงเพื่อนทั้งหมด)
 
 การส่งทดสอบแบบแชตเดียวใช้ `LINE_TEST_TARGET_ID` ก่อน หากเว้นว่างจะใช้ `LINE_TARGET_ID` เลือก User ID ของเพื่อนใน Messaging API สำหรับส่งส่วนตัว หรือ Group ID ของกลุ่มที่มีทั้งเพื่อนและ LINE Official Account สำหรับส่งให้ทีม [การหา User ID](https://developers.line.biz/en/docs/messaging-api/getting-user-ids/) · [การส่งเข้าแชตกลุ่ม](https://developers.line.biz/en/docs/messaging-api/group-chats/)
 
@@ -71,6 +71,6 @@
 
 ## ปิดการส่งทดสอบเข้ามือถือ
 
-- หากต้องการปิดการส่งจริงทุกแบบจากเว็บ ให้เอา `LINE_CHANNEL_ACCESS_TOKEN` ออกจาก Production ของโปรเจกต์ Vercel แล้ว deploy ใหม่ หากต้องการปิดเฉพาะการส่งเข้าแชตเดียวผ่าน Postman ให้เอา `LINE_TEST_API_KEY` ออก
+- หากต้องการปิดการส่งจริงทุกแบบจากเว็บ ให้ตั้ง `ALERT_DRY_RUN=true` ใน Production ของโปรเจกต์ Vercel แล้ว deploy ใหม่ หากต้องการปิดเฉพาะการส่งเข้าแชตเดียวผ่าน Postman ให้เอา `LINE_TEST_API_KEY` ออก หรือปิดเฉพาะ Broadcast ด้วย `LINE_TEST_BROADCAST_ENABLED=false` แล้ว deploy ใหม่
 - หากต้องการหยุดสร้างลิงก์ผู้ดูแลและปิด Broadcast ในเครื่อง ให้ตั้ง `LINE_TEST_BROADCAST_ENABLED=false` แล้วเริ่ม Vite ใหม่ สิทธิ์บนเว็บของเบราว์เซอร์ที่เปิดลิงก์ไว้จะหมดอายุตามกำหนด
 - ในเครื่องพัฒนา ให้ตั้ง `ALERT_DRY_RUN=true` แล้วเริ่ม Vite ใหม่

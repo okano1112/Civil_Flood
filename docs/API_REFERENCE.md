@@ -15,7 +15,7 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 | `GET /api/weather/rain` | `site=canal` หรือ `site=river` | `{ "observation": { "measuredAt": ..., "mm": ... } }` หรือ `observation: null` สำหรับเอฟเฟกต์ฝนในฉาก ค่า `measuredAt` ของ route เดิมเป็น epoch milliseconds |
 | `GET /api/popnix/{overview,history,rain,river,roads}` | `overview` รับ `w=30,60,180,360,1440` ค่าเริ่มต้น 60 และ `history` รับ `id` เป็นจำนวนเต็มบวกไม่เกิน 9 หลักกับ `h=24,72,168,720` ค่าเริ่มต้น 24 | JSON รูปแบบ POPNIX เดิม รองรับ alias ชื่อ `api_*.php` ตาม routing ของแต่ละ runtime |
 | `POST /api/alerts/check` | Bearer token และ body ว่าง | ตรวจข้อมูลและประเมิน alert ครั้งเดียวบน host ที่มี persistent state |
-| `POST /api/alerts/line` | Bearer token, body JSON มี `message` และ optional header `Idempotency-Key` แบบ UUID | ส่งข้อความผ่าน LINE เมื่อกำหนดค่าหรือคืนผล dry-run |
+| `POST /api/alerts/line` | Bearer token, body JSON มี `message` และ optional header `Idempotency-Key` แบบ UUID | ส่งข้อความผ่าน LINE ตาม `LINE_DELIVERY_MODE` เมื่อ `ALERT_DRY_RUN=false` หรือคืนผล dry-run |
 | `GET /api/simulation` | ระดับคลอง `stage=-40…40` และความลึกที่ SPU `sensor=0…100` เป็นจำนวนเต็มหน่วยซม. | ผลน้ำล้นแบบ JSON หรือเปิดหน้ากราฟเมื่อระบุ `view=page` |
 | `POST /api/simulation-test` | `scenario=warning` และเพิ่ม `format=flex` สำหรับตัวอย่างการ์ด, body ว่าง | ผลและข้อมูล LINE จำลองใน `steps` และ `flexMessage` เมื่อขอ Flex |
 | `POST /api/simulation-test/send-line` | Bearer `LINE_TEST_API_KEY` บนเว็บ, `scenario=warning\|overflow\|daily`, optional `format=flex`, body ว่าง | ส่งข้อความ **[ทดสอบจำลอง]** ไปยังผู้รับที่ตั้งไว้ฝั่งเซิร์ฟเวอร์และคืน `status: accepted` เมื่อ LINE รับคำขอ |
@@ -24,7 +24,7 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 | `GET\|POST /api/simulation-test?action=broadcast-admin` | GET ตรวจคุกกี้ และ POST ใช้ลิงก์จากปุ่มเปิดหน้าส่งบนเว็บจริง | `{ "authorized": true\|false }` เมื่อ GET และตั้งคุกกี้ `Secure` และ `HttpOnly` อายุ 8 ชั่วโมงเมื่อ POST ผ่าน |
 | `POST /api/simulation-test?action=broadcast` | เบราว์เซอร์ same-origin บน `civil-flood.vercel.app` พร้อมคุกกี้ผู้ดูแล, `scenario=warning\|overflow\|daily`, `format=flex`, header `Idempotency-Key` แบบ UUID, body ว่าง | ส่งการ์ด **[ทดสอบจำลอง]** ถึงเพื่อนของ LINE OA และคืน `status: accepted` เมื่อ LINE รับคำขอ |
 
-หน้า `/simulation-test` สร้างคำขอ Broadcast เมื่อกดยืนยัน บน Vite ต้องเปิด `LINE_TEST_BROADCAST_ENABLED=true` และตั้ง `ALERT_DRY_RUN=false` การส่งจาก Production ใช้สิทธิ์จากลิงก์ส่วนตัวที่เปิดจากเครื่อง และใช้ `LINE_CHANNEL_ACCESS_TOKEN` ค่าเดียวกันฝั่งเซิร์ฟเวอร์ [วิธีกดส่ง Broadcast](../simulation-test/README.md#ส่ง-broadcast-ถึงเพื่อนทั้งหมด)
+หน้า `/simulation-test` สร้างคำขอ Broadcast เมื่อกดยืนยัน ทั้งบน Vite และ Vercel Production ต้องเปิด `LINE_TEST_BROADCAST_ENABLED=true` และตั้ง `ALERT_DRY_RUN=false` การส่งจาก Production ใช้สิทธิ์จากลิงก์ส่วนตัวที่เปิดจากเครื่อง และใช้ `LINE_CHANNEL_ACCESS_TOKEN` ค่าเดียวกันฝั่งเซิร์ฟเวอร์ [วิธีกดส่ง Broadcast](../simulation-test/README.md#ส่ง-broadcast-ถึงเพื่อนทั้งหมด)
 
 `/api/dashboard` คืน HTTP 200 และ `status` เป็น `fresh`, `partial` หรือ `unavailable` เพื่อให้หน้าเว็บใช้ชุดที่ยังตอบได้ เมื่อทั้งสามชุด unavailable และมี cooldown ที่ระบุได้ทุกชุด จะคืน `retryAt` แบบ ISO 8601 UTC และ header `Retry-After` เป็นจำนวนวินาที Endpoint รายข้อมูลคืน 503 เมื่อใช้งานไม่ได้ และ 200 พร้อม `dataStatus: "stale"` เมื่อมีข้อมูลที่ยังแสดงได้ Query ที่ผิดคืน 400 และ method ที่ผิดคืน 405 พร้อม `Allow` รายละเอียดการตั้งค่า LINE อยู่ใน [คู่มือ LINE](LINE_ALERT_SETUP.md)
 
