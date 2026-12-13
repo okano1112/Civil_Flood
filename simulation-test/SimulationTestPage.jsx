@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { FlaskConical } from "lucide-react";
 import { PageHeading, Panel, StationStatus } from "@/components/Monitoring";
@@ -10,6 +10,67 @@ import "./simulation-test.css";
 
 const hostedBuild = import.meta.env.PROD;
 const localBroadcast = !hostedBuild && /^(localhost|127(?:\.\d{1,3}){3}|\[::(?:1|ffff:7f[\da-f]{2}:[\da-f]+)\])$/i.test(window.location.hostname);
+const productionOrigin = "https://civil-flood.vercel.app";
+const hostedBroadcast = hostedBuild && window.location.origin === productionOrigin;
+const broadcastAdminPath = "/api/simulation-test?action=broadcast-admin";
+
+async function checkHostedBroadcastAccess() {
+  const url = new URL(window.location.href);
+  const hash = new URLSearchParams(url.hash.slice(1));
+  const grants = hash.getAll("broadcast-admin");
+  if (grants.length) {
+    hash.delete("broadcast-admin");
+    url.hash = hash.toString();
+    window.history.replaceState(window.history.state, "", url);
+  }
+
+  if (grants.length > 1 || grants[0] === "") {
+    return { authorized: false, error: "ลิงก์ผู้ดูแลไม่สมบูรณ์ กรุณาเปิดลิงก์ใหม่จากหน้าทดสอบในเครื่อง" };
+  }
+
+  try {
+    const grant = grants[0];
+    const response = await fetch(broadcastAdminPath, {
+      method: grant ? "POST" : "GET",
+      headers: grant ? { "X-BimClub-Admin-Link": grant } : undefined,
+      mode: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      return {
+        authorized: false,
+        error: grant
+          ? "ใช้ลิงก์ผู้ดูแลนี้ไม่ได้ กรุณาเปิดลิงก์ใหม่จากหน้าทดสอบในเครื่อง"
+          : "ตรวจสอบสิทธิ์ส่ง Broadcast ไม่สำเร็จ",
+      };
+    }
+    const output = await response.json();
+    return {
+      authorized: output?.authorized === true,
+      error: grant && output?.authorized !== true ? "เปิดสิทธิ์ผู้ดูแลไม่สำเร็จ กรุณาเปิดลิงก์ใหม่" : "",
+    };
+  } catch {
+    return { authorized: false, error: "เชื่อมต่อระบบตรวจสอบสิทธิ์ส่ง Broadcast ไม่สำเร็จ" };
+  }
+}
+
+function useHostedBroadcastAccess() {
+  const request = useRef(null);
+  const [access, setAccess] = useState({ checking: hostedBroadcast, authorized: false, error: "" });
+  useEffect(() => {
+    if (!hostedBroadcast) return undefined;
+    let active = true;
+    // Keep the exchange pending across React StrictMode's effect replay after removing the fragment.
+    request.current ??= checkHostedBroadcastAccess();
+    request.current.then((result) => {
+      if (active) setAccess({ ...result, checking: false });
+    });
+    return () => { active = false; };
+  }, []);
+  return access;
+}
 
 function measurement(value, unit, decimals = 0) {
   return Number.isFinite(value) ? `${formatNumber(value, decimals)} ${unit}` : "ไม่มีข้อมูล";
@@ -196,7 +257,10 @@ function BroadcastConfirmation({ scenario, label }) {
     try {
       requestKey.current ??= crypto.randomUUID();
       const params = new URLSearchParams({ scenario, format: "flex" });
-      const response = await fetch(`/api/simulation-test/broadcast?${params}`, {
+      const endpoint = hostedBroadcast
+        ? `/api/simulation-test?action=broadcast&${params}`
+        : `/api/simulation-test/broadcast?${params}`;
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Idempotency-Key": requestKey.current },
         mode: "same-origin",
@@ -206,7 +270,11 @@ function BroadcastConfirmation({ scenario, label }) {
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.status !== "accepted") {
-        setFeedback({ status: "error", message: result?.error || `ยังยืนยันผลการส่งไม่ได้ (HTTP ${response.status})` });
+        const accessExpired = hostedBroadcast && (response.status === 401 || response.status === 403);
+        const message = accessExpired
+          ? "สิทธิ์ส่ง Broadcast หมดอายุ กรุณาเปิดหน้าส่งบนเว็บจริงจากหน้าทดสอบในเครื่องอีกครั้ง"
+          : result?.error || `ยังยืนยันผลการส่งไม่ได้ (HTTP ${response.status})`;
+        setFeedback({ status: "error", message, accessExpired });
         return;
       }
       setFeedback({ status: "accepted", requestId: result.requestId });
@@ -237,7 +305,7 @@ function BroadcastConfirmation({ scenario, label }) {
             {accepted && <p role="status">LINE รับคำขอ Broadcast แล้ว{feedback.requestId && <> · หมายเลขคำขอ <code>{feedback.requestId}</code></>}</p>}
             <div className="simulation-test-actions">
               <Dialog.Close asChild><Button disabled={isSending}>{accepted ? "ปิด" : "ยกเลิก"}</Button></Dialog.Close>
-              {!accepted && <Button variant="primary" disabled={isSending} onClick={confirmBroadcast}>{feedback?.status === "error" ? "ลองส่งคำขอเดิมอีกครั้ง" : "ยืนยันส่ง LINE จริง"}</Button>}
+              {!accepted && !feedback?.accessExpired && <Button variant="primary" disabled={isSending} onClick={confirmBroadcast}>{feedback?.status === "error" ? "ลองส่งคำขอเดิมอีกครั้ง" : "ยืนยันส่ง LINE จริง"}</Button>}
             </div>
           </Dialog.Content>
         </Dialog.Portal>
@@ -246,23 +314,71 @@ function BroadcastConfirmation({ scenario, label }) {
   );
 }
 
-function LinePreviewPanel({ onPreview, isRunning, preview }) {
+function OpenHostedBroadcastButton() {
+  const [isOpening, setIsOpening] = useState(false);
+  const [error, setError] = useState("");
+
+  async function openHostedBroadcast() {
+    setIsOpening(true);
+    setError("");
+    try {
+      const response = await fetch("/api/simulation-test?action=broadcast-link", {
+        method: "POST",
+        mode: "same-origin",
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
+      });
+      const output = await response.json();
+      if (!response.ok) {
+        setError(output?.error || "สร้างลิงก์ผู้ดูแลไม่สำเร็จ");
+        return;
+      }
+      const destination = new URL(output.url);
+      const fragment = new URLSearchParams(destination.hash.slice(1));
+      if (destination.origin !== productionOrigin || destination.pathname !== "/simulation-test" || destination.search
+        || destination.username || destination.password || fragment.size !== 1 || !fragment.get("broadcast-admin")) {
+        throw new Error("Invalid admin URL");
+      }
+      window.location.assign(destination.href);
+    } catch {
+      setError("เปิดลิงก์ผู้ดูแลบนเว็บจริงไม่สำเร็จ กรุณาลองอีกครั้ง");
+    } finally {
+      setIsOpening(false);
+    }
+  }
+
+  return (
+    <div className="simulation-test-broadcast">
+      <Button onClick={openHostedBroadcast} disabled={isOpening}>
+        {isOpening ? "กำลังเปิดหน้าส่งบนเว็บจริง…" : "เปิดหน้าส่งบนเว็บจริง"}
+      </Button>
+      {error && <p className="data-notice" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function LinePreviewPanel({ onPreview, isRunning, preview, access }) {
   const flexMessage = preview?.flexMessage;
+  const canBroadcast = localBroadcast || access.authorized;
   return (
     <Panel title="1. ดูตัวอย่างการ์ด LINE">
       <p className="panel-note">
         เลือกกรณีเพื่อดูตัวอย่างการ์ดจากข้อมูลจำลอง
-        {localBroadcast && " เมื่อพร้อมส่งให้เพื่อนทั้งหมด ให้กดปุ่มใต้ตัวอย่าง"}
+        {canBroadcast && " เมื่อพร้อมส่งให้เพื่อนทั้งหมด ให้กดปุ่มใต้ตัวอย่าง"}
       </p>
+      {access.checking && <p className="panel-note" role="status">กำลังตรวจสอบสิทธิ์ส่ง Broadcast…</p>}
+      {access.error && <p className="data-notice" role="alert">{access.error}</p>}
       <div className="simulation-test-actions">
         <Button variant="primary" disabled={isRunning} onClick={() => onPreview("warning", "flex")}>ดูตัวอย่าง Flex · เฝ้าระวัง</Button>
         <Button disabled={isRunning} onClick={() => onPreview("overflow", "flex")}>ดูตัวอย่าง Flex · วิกฤต</Button>
         <Button disabled={isRunning} onClick={() => onPreview("daily", "flex")}>ดูตัวอย่าง Flex · รายงานประจำวัน</Button>
       </div>
       <FlexPayload message={flexMessage} />
-      {localBroadcast && flexMessage && (
+      {canBroadcast && flexMessage && (
         <BroadcastConfirmation scenario={preview.scenario} label={preview.steps[0].label} />
       )}
+      {localBroadcast && <OpenHostedBroadcastButton />}
     </Panel>
   );
 }
@@ -274,11 +390,11 @@ function PostmanTools() {
       <a className="button" href={collectionUrl} download="BimClub.postman_collection.json">ดาวน์โหลด Postman Collection</a>
       <p className="panel-note">
         นำเข้าไฟล์ใน Postman แล้วตั้ง <code>baseUrl</code> เป็น <code>{window.location.origin}</code> เลือกคำขอในกลุ่มดูตัวอย่างแล้วเปิดแท็บ Visualize
-        สำหรับคำขอส่งจริง ให้กรอกคีย์ <code>{hostedBuild ? "LINE_TEST_API_KEY" : "LINE_ALERT_API_KEY"}</code> ในตัวแปร <code>lineAlertApiKey</code> และกด Send ทีละรายการ
+        สำหรับคำขอส่งเข้าแชตที่กำหนด ให้กรอกคีย์ <code>{hostedBuild ? "LINE_TEST_API_KEY" : "LINE_ALERT_API_KEY"}</code> ในตัวแปร <code>lineAlertApiKey</code> และกด Send ทีละรายการ
       </p>
       <dl className="reading-meta simulation-test-endpoints">
         <div><dt>ดูตัวอย่าง</dt><dd><code>POST /api/simulation-test?scenario=warning&amp;format=flex</code></dd></div>
-        <div><dt>ส่ง LINE จริง</dt><dd><code>POST /api/simulation-test/send-line?scenario=warning&amp;format=flex</code></dd></div>
+        <div><dt>ส่งเข้าแชตที่กำหนด</dt><dd><code>POST /api/simulation-test/send-line?scenario=warning&amp;format=flex</code></dd></div>
       </dl>
     </details>
   );
@@ -321,14 +437,14 @@ function LiveLineTestPanel() {
   }
 
   return (
-    <Panel title="2. ส่งการ์ดทดสอบเข้า LINE" className="simulation-test-live-line">
+    <Panel title="2. ทดสอบส่งเข้าแชตเดียว" className="simulation-test-live-line">
       <p className="panel-note">
-        ส่งการ์ด <code>[ทดสอบจำลอง]</code> หนึ่งข้อความไปยังแชตหรือกลุ่มที่ตั้งไว้บน Dev Server การส่งจริงใช้ <code>ALERT_DRY_RUN=false</code>
+        ส่งการ์ด <code>[ทดสอบจำลอง]</code> ไปยังแชตหรือกลุ่มที่กำหนดไว้ในระบบ
       </p>
       <div className="simulation-test-actions">
-        <Button disabled={isSending} onClick={() => sendTestMessage("warning")}>ส่ง LINE จริง · เฝ้าระวัง</Button>
-        <Button disabled={isSending} onClick={() => sendTestMessage("overflow")}>ส่ง LINE จริง · วิกฤต</Button>
-        <Button disabled={isSending} onClick={() => sendTestMessage("daily")}>ส่ง LINE จริง · รายงานประจำวัน</Button>
+        <Button disabled={isSending} onClick={() => sendTestMessage("warning")}>ส่งเข้าแชตเดียว · เฝ้าระวัง</Button>
+        <Button disabled={isSending} onClick={() => sendTestMessage("overflow")}>ส่งเข้าแชตเดียว · วิกฤต</Button>
+        <Button disabled={isSending} onClick={() => sendTestMessage("daily")}>ส่งเข้าแชตเดียว · รายงานประจำวัน</Button>
       </div>
       {isSending && <p className="panel-note" role="status">กำลังส่งข้อความไปยัง LINE…</p>}
       {feedback?.status === "error" && <p className="data-notice" role="alert">{feedback.message}</p>}
@@ -349,6 +465,7 @@ export default function SimulationTestPage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [isRunning, setIsRunning] = useState(false);
+  const broadcastAccess = useHostedBroadcastAccess();
 
   async function runTest(scenario, format) {
     if (isRunning) return;
@@ -395,13 +512,14 @@ export default function SimulationTestPage() {
         <strong>หน้านี้ใช้ข้อมูลระดับน้ำจำลอง</strong>
       </p>
       {error && <p className="data-notice" role="alert">{error}</p>}
-      <LinePreviewPanel onPreview={runTest} isRunning={isRunning} preview={result} />
-      {hostedBuild ? (
-        <Panel title="2. ส่งประกาศถึงเพื่อนใน LINE">
-          <p className="panel-note">เปิด LINE Official Account Manager เลือกบัญชี BimClub แล้วสร้างบรอดแคสต์ถึงเพื่อนทั้งหมด</p>
+      <LinePreviewPanel onPreview={runTest} isRunning={isRunning} preview={result} access={broadcastAccess} />
+      {hostedBuild && !broadcastAccess.checking && !broadcastAccess.authorized && (
+        <Panel title="จัดการประกาศ LINE">
+          <p className="panel-note">ผู้ดูแลสามารถส่งการ์ดจากหน้านี้เมื่อเปิดผ่านลิงก์ส่วนตัว</p>
           <a className="button" href="https://manager.line.biz/" target="_blank" rel="noopener">เปิด LINE Official Account Manager</a>
         </Panel>
-      ) : <LiveLineTestPanel />}
+      )}
+      {!hostedBuild && <LiveLineTestPanel />}
       <Panel title="ทดสอบ API และสถานการณ์น้ำ">
         <div className="simulation-test-actions">
           <Button variant="primary" disabled={isRunning} onClick={() => runTest("all")}>ทดสอบครบทุกขั้น</Button>

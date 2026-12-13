@@ -5,6 +5,7 @@ import { createLineSender, isLineAuthorized } from "../server/line.js";
 import { createMonitoringApi } from "../server/monitoring-api.js";
 import { createMonitoringService } from "../server/monitoring.js";
 import { scenarioAt } from "../src/simulation/model.js";
+import { BROADCAST_ADMIN_HOST, BROADCAST_ADMIN_ORIGIN, createBroadcastAdmin } from "./broadcast-admin.js";
 import { createMockLine } from "./mock-line.js";
 import { TEST_SCENARIOS, TEST_SEQUENCE } from "./scenarios.js";
 
@@ -191,15 +192,20 @@ function respondToLine(result, payload, response) {
   return send(response, 502, { error: "เชื่อมต่อ LINE เพื่อส่งข้อความทดสอบไม่สำเร็จ" });
 }
 
-export function createSimulationTestApi({ env = {}, requestLine, hosted = false } = {}) {
+export function createSimulationTestApi({ env = {}, requestLine, hosted = false, now = Date.now } = {}) {
   const dryRunOff = env.ALERT_DRY_RUN === "false";
   const keyName = hosted ? "LINE_TEST_API_KEY" : "LINE_ALERT_API_KEY";
   const apiKey = Buffer.from(env[keyName]?.trim() ?? "");
   const enabled = hosted ? apiKey.length > 0 : dryRunOff;
   const target = env.LINE_TEST_TARGET_ID?.trim() || env.LINE_TARGET_ID;
+  const flexEnv = hosted && !env.LINE_PUBLIC_BASE_URL?.trim()
+    ? { ...env, LINE_PUBLIC_BASE_URL: BROADCAST_ADMIN_ORIGIN } : env;
   const sendLine = enabled ? createLineSender({ ...env, LINE_TARGET_ID: target }, { requestLine, timeoutMs: 4_000 }) : null;
-  const broadcastEnabled = !hosted && dryRunOff && env.LINE_TEST_BROADCAST_ENABLED === "true";
-  const broadcastLine = broadcastEnabled
+  const localBroadcastEnabled = !hosted && dryRunOff && env.LINE_TEST_BROADCAST_ENABLED === "true";
+  const hostedBroadcastEnabled = hosted && (env.VERCEL_ENV === undefined || env.VERCEL_ENV === "production");
+  const broadcastAdmin = (localBroadcastEnabled || hostedBroadcastEnabled)
+    ? createBroadcastAdmin(env.LINE_CHANNEL_ACCESS_TOKEN?.trim(), now) : null;
+  const broadcastLine = broadcastAdmin
     ? createLineSender(env, { requestLine, timeoutMs: 10_000, delivery: "broadcast" })
     : null;
   let sendingTestLine = false;
@@ -212,7 +218,7 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false 
       const [step] = await runSingleScenario(selected);
       const message = simulationMessage(step);
       if (format === "flex") {
-        const flexMessage = simulationFlex(step, message, env);
+        const flexMessage = simulationFlex(step, message, flexEnv);
         const result = await sender(flexMessage, retryKey);
         return respondToLine(result, { format, message, flexMessage, step }, response);
       }
@@ -225,30 +231,61 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false 
     }
   }
 
-  function sendTestBroadcast(request, response, url) {
-    if (hosted) return send(response, 404, { error: "Unknown API route" });
-    if (!isLocalRequest(request) || !hasSameOrigin(request)) {
-      return send(response, 403, { error: "ส่งบรอดแคสต์จากหน้าทดสอบบน localhost เท่านั้น" });
-    }
+  function sendTestBroadcast(request, response, params) {
     if (request.method !== "POST") {
       return send(response, 405, { error: "การส่งบรอดแคสต์ต้องใช้ POST" }, { Allow: "POST" });
     }
     const retryKey = request.headers["idempotency-key"];
-    if (!hasEmptyBody(request) || !RETRY_KEY.test(retryKey ?? "")) {
+    if (!hasEmptyBody(request) || typeof retryKey !== "string" || !RETRY_KEY.test(retryKey)) {
       return send(response, 400, { error: "คำขอต้องไม่มี body และมี Idempotency-Key แบบ UUID" });
     }
-    const scenario = url.searchParams.get("scenario");
-    const format = readFormat(url.searchParams);
+    const scenario = params.get("scenario");
+    const format = readFormat(params);
     if (format !== "flex" || !FLEX_SCENARIOS.includes(scenario)) {
       return send(response, 400, { error: "เลือกการ์ด Flex จากกรณีเฝ้าระวัง วิกฤต หรือรายงานประจำวัน" });
     }
-    if (!broadcastEnabled) {
-      return send(response, 503, { error: "ยังไม่ได้เปิด Broadcast ใน Dev Server ให้ตั้ง LINE_TEST_BROADCAST_ENABLED=true และ ALERT_DRY_RUN=false" });
-    }
     if (!broadcastLine) {
-      return send(response, 503, { error: "ยังไม่ได้ตั้ง LINE_CHANNEL_ACCESS_TOKEN ของบัญชี LINE OA" });
+      const error = localBroadcastEnabled
+        ? "ยังไม่ได้ตั้ง LINE_CHANNEL_ACCESS_TOKEN ของบัญชี LINE OA"
+        : "ยังไม่ได้เปิด Broadcast ใน Dev Server ให้ตั้ง LINE_TEST_BROADCAST_ENABLED=true และ ALERT_DRY_RUN=false";
+      return send(response, 503, { error });
     }
     return sendTestScenario(response, { scenario, format, sender: broadcastLine, retryKey });
+  }
+
+  function isCanonicalHostedRequest(request) {
+    return hostedBroadcastEnabled && request.headers.host === BROADCAST_ADMIN_HOST;
+  }
+
+  function handleBroadcastAdmin(request, response) {
+    if (request.method === "GET") {
+      const authorized = Boolean(isCanonicalHostedRequest(request) && broadcastAdmin?.isAuthorized(request.headers.cookie));
+      return send(response, 200, { authorized });
+    }
+    if (request.method !== "POST") {
+      return send(response, 405, { error: "Method not allowed" }, { Allow: "GET, POST" });
+    }
+    if (!isCanonicalHostedRequest(request) || request.headers.origin !== BROADCAST_ADMIN_ORIGIN) {
+      return send(response, 403, { error: "เปิดลิงก์ผู้ดูแลบนเว็บ BimClub เพื่อส่งบรอดแคสต์" });
+    }
+    if (!hasEmptyBody(request)) return send(response, 400, { error: "Request body must be empty" });
+    if (!broadcastAdmin) return send(response, 503, { error: "ยังไม่ได้ตั้งค่า LINE Broadcast บนเว็บ" });
+    const cookie = broadcastAdmin.sessionCookie(request.headers["x-bimclub-admin-link"]);
+    if (!cookie) return send(response, 401, { error: "ลิงก์ผู้ดูแลใช้ไม่ได้หรือหมดอายุแล้ว" });
+    return send(response, 200, { authorized: true }, { "Set-Cookie": cookie });
+  }
+
+  function handleBroadcastLink(request, response) {
+    if (hosted) return send(response, 404, { error: "Unknown API route" });
+    if (!isLocalRequest(request) || !hasSameOrigin(request)) {
+      return send(response, 403, { error: "เปิดลิงก์ผู้ดูแลจากหน้าจำลองในเครื่องเท่านั้น" });
+    }
+    if (request.method !== "POST") {
+      return send(response, 405, { error: "Method not allowed" }, { Allow: "POST" });
+    }
+    if (!hasEmptyBody(request)) return send(response, 400, { error: "Request body must be empty" });
+    if (!broadcastAdmin) return send(response, 503, { error: "ยังไม่ได้เปิดการส่ง Broadcast ในเครื่อง" });
+    return send(response, 200, { url: broadcastAdmin.privateLink() });
   }
 
   async function sendTestLine(request, response, url) {
@@ -286,9 +323,27 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false 
   return async function simulationTestApi(request, response, next) {
     if (!request.url?.startsWith(TEST_PATH)) return next();
     const url = new URL(request.url, "http://localhost");
-    if (url.pathname === BROADCAST_PATH) return sendTestBroadcast(request, response, url);
+    if (url.pathname === BROADCAST_PATH) {
+      if (hosted) return send(response, 404, { error: "Unknown API route" });
+      if (!isLocalRequest(request) || !hasSameOrigin(request)) {
+        return send(response, 403, { error: "ส่งบรอดแคสต์จากหน้าทดสอบบน localhost เท่านั้น" });
+      }
+      return sendTestBroadcast(request, response, url.searchParams);
+    }
     if (url.pathname === SEND_LINE_PATH) return sendTestLine(request, response, url);
     if (url.pathname !== TEST_PATH) return next();
+    const action = url.searchParams.get("action");
+    if (action === "broadcast") {
+      if (!isCanonicalHostedRequest(request) || request.headers.origin !== BROADCAST_ADMIN_ORIGIN
+        || !broadcastAdmin?.isAuthorized(request.headers.cookie)) {
+        return send(response, 403, { error: "เปิดลิงก์ผู้ดูแลบนเว็บ BimClub เพื่อส่งบรอดแคสต์" });
+      }
+      if (url.searchParams.getAll("action").length !== 1) return send(response, 400, { error: "Invalid action" });
+      url.searchParams.delete("action");
+      return sendTestBroadcast(request, response, url.searchParams);
+    }
+    if (action === "broadcast-admin" && url.searchParams.size === 1) return handleBroadcastAdmin(request, response);
+    if (action === "broadcast-link" && url.searchParams.size === 1) return handleBroadcastLink(request, response);
     if (request.method !== "POST") {
       return send(response, 405, { error: "Method not allowed" }, { Allow: "POST" });
     }
@@ -317,7 +372,7 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false 
       }
       if (format === "flex") {
         const [step] = steps;
-        const flexMessage = simulationFlex(step, simulationMessage(step), env);
+        const flexMessage = simulationFlex(step, simulationMessage(step), flexEnv);
         return send(response, 200, { scenario, steps, flexMessage });
       }
       return send(response, 200, { scenario, steps });

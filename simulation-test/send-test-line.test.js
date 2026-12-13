@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSimulationTestApi } from "./api.js";
+import { BROADCAST_ADMIN_HOST, BROADCAST_ADMIN_ORIGIN } from "./broadcast-admin.js";
 
 const route = "/api/simulation-test/send-line";
 const broadcastRoute = "/api/simulation-test/broadcast";
@@ -18,11 +19,16 @@ const testEnv = {
   LINE_ALERT_API_KEY: "mock-postman-key",
 };
 const localHeaders = { host: "localhost:5173", origin: "http://localhost:5173" };
+const simulationRoute = "/api/simulation-test";
+const adminQuery = "?action=broadcast-admin";
+const linkQuery = "?action=broadcast-link";
+const hostedBroadcastQuery = "?action=broadcast&scenario=warning&format=flex";
+const canonicalHeaders = { host: BROADCAST_ADMIN_HOST, origin: BROADCAST_ADMIN_ORIGIN };
 
-function fixture({ env = testEnv, hosted = false, requestLine = async () => new Response(null, { status: 200 }) } = {}) {
+function fixture({ env = testEnv, hosted = false, now, requestLine = async () => new Response(null, { status: 200 }) } = {}) {
   const calls = [];
   const api = createSimulationTestApi({
-    env, hosted,
+    env, hosted, now,
     requestLine(url, request) {
       calls.push({ url, request });
       return requestLine(url, request);
@@ -47,6 +53,92 @@ function fixture({ env = testEnv, hosted = false, requestLine = async () => new 
 
   return { call, calls };
 }
+
+test("hosted Broadcast exchanges a local private link for an HTTPS-only session and sends the preview card to all eligible friends", async () => {
+  const local = fixture({ env: broadcastEnv });
+  const hosted = fixture({ env: { ...broadcastEnv, VERCEL_ENV: "production" }, hosted: true });
+  const anonymous = await hosted.call({ path: simulationRoute, query: adminQuery, method: "GET", headers: canonicalHeaders });
+  assert.deepEqual(anonymous.body, { authorized: false });
+  const link = await local.call({ path: simulationRoute, query: linkQuery });
+  assert.equal(link.status, 200);
+  assert.equal(link.headers["Cache-Control"], "no-store");
+  const url = new URL(link.body.url);
+  assert.equal(url.origin, BROADCAST_ADMIN_ORIGIN);
+  assert.equal(url.pathname, "/simulation-test");
+  assert.equal(url.search, "");
+  assert.ok(!link.body.url.includes(broadcastEnv.LINE_CHANNEL_ACCESS_TOKEN));
+  const grant = new URLSearchParams(url.hash.slice(1)).get("broadcast-admin");
+  const exchange = await hosted.call({
+    path: simulationRoute, query: adminQuery, headers: { ...canonicalHeaders, "x-bimclub-admin-link": grant },
+  });
+  assert.equal(exchange.status, 200);
+  assert.deepEqual(exchange.body, { authorized: true });
+  assert.match(exchange.headers["Set-Cookie"], /^__Host-bimclub-line-broadcast=.*; Max-Age=28800; Path=\/; HttpOnly; Secure; SameSite=Strict$/);
+  assert.equal(hosted.calls.length, 0);
+  assert.equal(local.calls.length, 0);
+
+  const cookie = exchange.headers["Set-Cookie"].split(";", 1)[0];
+  const sessionHeaders = { ...canonicalHeaders, cookie };
+  const session = await hosted.call({ path: simulationRoute, query: adminQuery, method: "GET", headers: sessionHeaders });
+  assert.deepEqual(session.body, { authorized: true });
+
+  const preview = await hosted.call({ path: simulationRoute, query: broadcastQuery, headers: canonicalHeaders });
+  const sent = await hosted.call({
+    path: simulationRoute, query: hostedBroadcastQuery, headers: { ...sessionHeaders, ...broadcastHeaders },
+  });
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.status, "accepted");
+  assert.deepEqual(sent.body.flexMessage, preview.body.flexMessage);
+  assert.equal(hosted.calls.length, 1);
+  const { url: lineUrl, request } = hosted.calls[0];
+  assert.equal(lineUrl, "https://api.line.me/v2/bot/message/broadcast");
+  assert.deepEqual(JSON.parse(request.body), { messages: [preview.body.flexMessage] });
+  assert.equal(request.headers["X-Line-Retry-Key"], broadcastHeaders["idempotency-key"]);
+});
+
+test("hosted Broadcast never sends for anonymous, expired, alternate-host, or cross-origin requests", async () => {
+  let time = Date.parse("2026-12-13T12:00:00Z");
+  const now = () => time;
+  const local = fixture({ env: broadcastEnv, now });
+  const environment = { ...broadcastEnv, VERCEL_ENV: "production" };
+  const hosted = fixture({ env: environment, hosted: true, now });
+  const linkRequest = { path: simulationRoute, query: linkQuery };
+  assert.equal((await local.call({ ...linkRequest, headers: { origin: "https://hostile.example" } })).status, 403);
+  assert.equal((await local.call({ ...linkRequest, socket: { remoteAddress: "192.0.2.10" } })).status, 403);
+  assert.equal((await hosted.call({ ...linkRequest, headers: canonicalHeaders })).status, 404);
+  const link = await local.call(linkRequest);
+  const grant = new URLSearchParams(new URL(link.body.url).hash.slice(1)).get("broadcast-admin");
+  const exchangeRequest = { path: simulationRoute, query: adminQuery };
+  const hostedSend = { path: simulationRoute, query: hostedBroadcastQuery };
+  const grantHeaders = { ...canonicalHeaders, "x-bimclub-admin-link": grant };
+  const session = await hosted.call({ ...exchangeRequest, headers: grantHeaders });
+  const cookie = session.headers["Set-Cookie"].split(";", 1)[0];
+  const sessionHeaders = { ...canonicalHeaders, ...broadcastHeaders, cookie };
+  assert.equal((await hosted.call({ ...hostedSend, headers: { ...canonicalHeaders, ...broadcastHeaders } })).status, 403);
+  assert.equal((await hosted.call({
+    ...hostedSend, headers: { ...sessionHeaders, cookie: cookie.replace(/=.*/, `=${grant}`) },
+  })).status, 403);
+  assert.equal((await hosted.call({ ...hostedSend, headers: { ...sessionHeaders, cookie: `${cookie}; ${cookie}` } })).status, 403);
+  assert.equal((await hosted.call({ ...hostedSend, headers: { ...sessionHeaders, origin: "https://hostile.example" } })).status, 403);
+  assert.equal((await hosted.call({ ...hostedSend, headers: { ...sessionHeaders, host: "other.example" } })).status, 403);
+  assert.equal((await hosted.call({ ...hostedSend, query: `${hostedBroadcastQuery}&action=broadcast`, headers: sessionHeaders })).status, 400);
+  assert.equal((await hosted.call({
+    ...exchangeRequest, headers: { ...grantHeaders, "x-bimclub-admin-link": grant.replace(/.$/, grant.endsWith("x") ? "y" : "x") },
+  })).status, 401);
+  assert.equal((await hosted.call({ ...exchangeRequest, headers: { ...grantHeaders, origin: undefined } })).status, 403);
+  assert.equal((await hosted.call({ ...exchangeRequest, headers: { ...grantHeaders, "content-length": "3" } })).status, 400);
+  const preview = fixture({ env: { ...environment, VERCEL_ENV: "preview" }, hosted: true, now });
+  assert.equal((await preview.call({ ...exchangeRequest, headers: grantHeaders })).status, 403);
+  assert.equal((await preview.call({ ...hostedSend, headers: sessionHeaders })).status, 403);
+  assert.deepEqual((await preview.call({ ...exchangeRequest, method: "GET", headers: sessionHeaders })).body, { authorized: false });
+  const wrongToken = fixture({ env: { ...environment, LINE_CHANNEL_ACCESS_TOKEN: "different-token" }, hosted: true, now });
+  assert.equal((await wrongToken.call({ ...exchangeRequest, headers: grantHeaders })).status, 401);
+  time += 5 * 60_000;
+  assert.equal((await hosted.call({ ...exchangeRequest, headers: grantHeaders })).status, 401);
+  time += 8 * 60 * 60_000;
+  assert.equal((await hosted.call({ ...hostedSend, headers: sessionHeaders })).status, 403);
+  for (const f of [local, hosted, preview, wrongToken]) assert.equal(f.calls.length, 0);
+});
 
 test("local Broadcast sends the same preview Flex to the OA audience without a target or typed API key", async () => {
   const fixtureLine = fixture({ env: broadcastEnv });
