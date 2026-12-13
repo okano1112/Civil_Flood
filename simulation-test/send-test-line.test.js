@@ -11,10 +11,10 @@ const testEnv = {
 };
 const localHeaders = { host: "localhost:5173", origin: "http://localhost:5173" };
 
-function fixture({ env = testEnv, requestLine = async () => new Response(null, { status: 200 }) } = {}) {
+function fixture({ env = testEnv, hosted = false, requestLine = async () => new Response(null, { status: 200 }) } = {}) {
   const calls = [];
   const api = createSimulationTestApi({
-    env,
+    env, hosted,
     requestLine(url, request) {
       calls.push({ url, request });
       return requestLine(url, request);
@@ -118,6 +118,67 @@ test("Postman can send only on loopback with a valid app key when Origin is abse
   assert.equal(f.calls.length, 0);
   assert.equal((await f.call({ headers: authorized })).status, 200);
   assert.equal(f.calls.length, 1);
+});
+
+test("hosted preview does not push and hosted sends require the dedicated Bearer key", async () => {
+  const env = {
+    ...testEnv, ALERT_DRY_RUN: "true",
+    LINE_TEST_API_KEY: "mock-hosted-test-key",
+    LINE_TEST_TARGET_ID: "C" + "b".repeat(32),
+  };
+  const f = fixture({ env, hosted: true });
+  const query = "?scenario=warning&format=flex";
+  const remote = {
+    query,
+    socket: { remoteAddress: "192.0.2.10" },
+    headers: { host: "flood.example.com", origin: "https://flood.example.com" },
+  };
+  const preview = await f.call({ ...remote, path: "/api/simulation-test" });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.body.steps[0].waterLevel, 0.9);
+  assert.match(preview.body.flexMessage.altText, /^\[ทดสอบจำลอง\]/);
+  assert.equal(f.calls.length, 0);
+
+  for (const authorization of [undefined, "Bearer wrong-key", `Bearer ${env.LINE_ALERT_API_KEY}`]) {
+    const denied = await f.call({ ...remote, headers: { ...remote.headers, authorization } });
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers["WWW-Authenticate"], "Bearer");
+  }
+  assert.equal((await f.call()).status, 401, "hosted sending does not inherit the local same-origin bypass");
+  const headers = { ...remote.headers, authorization: `Bearer ${env.LINE_TEST_API_KEY}` };
+  const disabled = fixture({ env: { ...env, LINE_TEST_API_KEY: "" }, hosted: true });
+  assert.equal((await disabled.call({ ...remote, headers })).status, 503);
+  assert.equal(disabled.calls.length, 0);
+  assert.equal((await f.call({ ...remote, headers: { ...headers, "content-length": "1" } })).status, 400);
+  assert.equal((await f.call({ ...remote, headers, query: query + "&target=another-recipient" })).status, 400);
+  assert.equal(f.calls.length, 0);
+
+  const sent = await f.call({ ...remote, headers });
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.status, "accepted");
+  assert.equal(sent.headers["Cache-Control"], "no-store");
+  assert.deepEqual(sent.body.flexMessage, preview.body.flexMessage);
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual(JSON.parse(f.calls[0].request.body), {
+    to: env.LINE_TEST_TARGET_ID, messages: [preview.body.flexMessage],
+  });
+});
+
+test("simulation uses the optional test recipient on localhost and falls back to the regular target on hosted setups", async () => {
+  const testTarget = "U" + "b".repeat(32);
+  const local = fixture({ env: { ...testEnv, LINE_TEST_TARGET_ID: testTarget } });
+  assert.equal((await local.call()).status, 200);
+  assert.equal(JSON.parse(local.calls[0].request.body).to, testTarget);
+
+  const env = { ...testEnv, LINE_TEST_API_KEY: "mock-hosted-test-key" };
+  const hosted = fixture({ env, hosted: true });
+  const headers = { origin: undefined, authorization: "Bearer mock-hosted-test-key" };
+  assert.equal((await hosted.call({ headers })).status, 200);
+  assert.equal(JSON.parse(hosted.calls[0].request.body).to, testEnv.LINE_TARGET_ID);
+
+  const invalid = fixture({ env: { ...env, LINE_TEST_TARGET_ID: "invalid" }, hosted: true });
+  assert.equal((await invalid.call({ headers })).status, 503);
+  assert.equal(invalid.calls.length, 0);
 });
 
 test("simulation Flex preview never pushes and matches the exact warning, overflow and daily LINE payloads", async () => {

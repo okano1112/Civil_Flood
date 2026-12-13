@@ -108,6 +108,7 @@ function send(response, status, value, headers) {
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
+    "Vercel-CDN-Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     ...headers,
   }).end(JSON.stringify(value));
@@ -167,7 +168,9 @@ function simulationFlex(step, message, env) {
 }
 
 function respondToLine(result, payload, response) {
-  if (result.kind === "accepted") return send(response, 200, { status: "accepted", ...payload });
+  if (result.kind === "accepted") {
+    return send(response, 200, { status: "accepted", requestId: result.requestId, ...payload });
+  }
   if (result.kind === "timeout") {
     return send(response, 504, { error: "LINE ตอบช้าเกินกำหนด กรุณาตรวจแชตว่ามีข้อความเข้าหรือไม่" });
   }
@@ -181,23 +184,29 @@ function respondToLine(result, payload, response) {
   return send(response, 502, { error: "เชื่อมต่อ LINE เพื่อส่งข้อความทดสอบไม่สำเร็จ" });
 }
 
-export function createSimulationTestApi({ env = {}, requestLine } = {}) {
+export function createSimulationTestApi({ env = {}, requestLine, hosted = false } = {}) {
   const dryRunOff = env.ALERT_DRY_RUN === "false";
-  const sendLine = dryRunOff ? createLineSender(env, { requestLine, timeoutMs: 4_000 }) : null;
-  const apiKey = Buffer.from(env.LINE_ALERT_API_KEY?.trim() ?? "");
+  const keyName = hosted ? "LINE_TEST_API_KEY" : "LINE_ALERT_API_KEY";
+  const apiKey = Buffer.from(env[keyName]?.trim() ?? "");
+  const enabled = hosted ? apiKey.length > 0 : dryRunOff;
+  const target = env.LINE_TEST_TARGET_ID?.trim() || env.LINE_TARGET_ID;
+  const sendLine = enabled ? createLineSender({ ...env, LINE_TARGET_ID: target }, { requestLine, timeoutMs: 4_000 }) : null;
   let sendingTestLine = false;
 
   async function sendTestLine(request, response, url) {
-    if (!isLocalRequest(request) || (request.headers.origin !== undefined && !hasSameOrigin(request))) {
+    if (!hosted && (!isLocalRequest(request) || (request.headers.origin !== undefined && !hasSameOrigin(request)))) {
       return send(response, 403, { error: "ส่ง LINE ทดสอบจาก localhost บนเครื่องที่รัน Dev Server" });
     }
     if (request.method !== "POST") {
       return send(response, 405, { error: "การส่ง LINE ทดสอบต้องใช้ POST" }, { Allow: "POST" });
     }
-    if (request.headers.origin === undefined) {
-      if (!apiKey.length) return send(response, 403, { error: "ตั้ง LINE_ALERT_API_KEY เพื่อส่งผ่าน Postman" });
+    if (hosted || request.headers.origin === undefined) {
+      if (!apiKey.length) {
+        if (hosted) return send(response, 503, { error: "ยังไม่ได้เปิดการส่งทดสอบบนเว็บ กรุณาตั้ง LINE_TEST_API_KEY บนเซิร์ฟเวอร์" });
+        return send(response, 403, { error: "ตั้ง LINE_ALERT_API_KEY เพื่อส่งผ่าน Postman" });
+      }
       if (!isLineAuthorized(request.headers.authorization, apiKey)) {
-        return send(response, 401, { error: "กรอก Bearer Token ด้วย LINE_ALERT_API_KEY" }, { "WWW-Authenticate": "Bearer" });
+        return send(response, 401, { error: `กรอกคีย์ ${keyName} ที่ถูกต้อง` }, { "WWW-Authenticate": "Bearer" });
       }
     }
     const contentLength = request.headers["content-length"];
@@ -210,9 +219,9 @@ export function createSimulationTestApi({ env = {}, requestLine } = {}) {
     if (!format || !FLEX_SCENARIOS.includes(scenario)) {
       return send(response, 400, { error: "เลือก scenario=warning, overflow หรือ daily และเพิ่ม format=flex หากต้องการการ์ด" });
     }
-    if (!dryRunOff) return send(response, 503, { error: "ตั้ง ALERT_DRY_RUN=false ใน .env.local แล้วเริ่ม Dev Server ใหม่" });
+    if (!enabled) return send(response, 503, { error: "ตั้ง ALERT_DRY_RUN=false ใน .env.local แล้วเริ่ม Dev Server ใหม่" });
     if (!sendLine) {
-      return send(response, 503, { error: "ตั้ง LINE_CHANNEL_ACCESS_TOKEN และ LINE_TARGET_ID ให้ถูกต้อง แล้วเริ่ม Dev Server ใหม่" });
+      return send(response, 503, { error: "ตั้ง LINE_CHANNEL_ACCESS_TOKEN และผู้รับ LINE_TEST_TARGET_ID หรือ LINE_TARGET_ID ให้ถูกต้องบนเซิร์ฟเวอร์" });
     }
     if (sendingTestLine) return send(response, 409, { error: "กำลังส่ง LINE ทดสอบ กรุณารอผลของข้อความที่ส่งอยู่" });
 
@@ -276,4 +285,10 @@ export function createSimulationTestApi({ env = {}, requestLine } = {}) {
       return send(response, 500, { error: "Simulation test failed" });
     }
   };
+}
+
+let hostedApi;
+export function handleHostedSimulationTest(request, response) {
+  hostedApi ??= createSimulationTestApi({ env: process.env, hosted: true });
+  return hostedApi(request, response, () => send(response, 404, { error: "Unknown API route" }));
 }

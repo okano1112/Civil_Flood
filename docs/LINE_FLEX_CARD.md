@@ -25,7 +25,9 @@ BimClub ใช้ LINE Flex Message แสดงกราฟหน้าตั�
 | `LINE_PUBLIC_BASE_URL` | ใส่ origin HTTPS สาธารณะของ Dashboard เช่น `https://flood.example.org` เพื่อสร้างปุ่มเปิดเว็บและโหลดรูปคลื่นสำหรับรายงาน |
 | `LINE_TEST_IMAGE_URL` | ตัวเลือกให้การ์ดทดสอบใช้ URL ภาพ PNG สาธารณะผ่าน HTTPS ถ้าเว้นว่าง LINE วาดกราฟหน้าตัดจาก Flex JSON |
 | `LINE_CHANNEL_ACCESS_TOKEN` | ใช้ Channel access token ของ Messaging API ที่เปิดกับ LINE Official Account ของโครงการ |
-| `LINE_TARGET_ID` | ใส่ ID ผู้ใช้หรือกลุ่มทดสอบที่บัญชี LINE Official Account ส่งหาได้ |
+| `LINE_TARGET_ID` | ID ผู้ใช้หรือกลุ่มของระบบแจ้งเตือน ใช้เป็นผู้รับทดสอบด้วยเมื่อเว้น `LINE_TEST_TARGET_ID` |
+| `LINE_TEST_TARGET_ID` | ตัวเลือกระบุ ID ผู้ใช้หรือกลุ่มสำหรับการกดส่งทดสอบโดยเฉพาะ |
+| `LINE_TEST_API_KEY` | คีย์ฝั่งเซิร์ฟเวอร์สำหรับเปิดและยืนยันสิทธิ์กดส่งจากหน้าทดสอบบนเว็บ |
 | `LINE_ALERT_API_KEY` | ตั้ง Bearer key ของ backend สำหรับ HTTP scheduler และ Postman แยกจาก Channel access token |
 | `ALERT_DRY_RUN` | เริ่มด้วย `true` เพื่อดูผลการตรวจโดยไม่ส่ง เปิดเป็น `false` เมื่อจะใช้งานกับผู้รับที่กำหนด |
 
@@ -44,7 +46,7 @@ ALERT_DRY_RUN=true
 
 ## ดูตัวอย่างโดยไม่ส่งจริง
 
-1. ตั้ง `ALERT_DRY_RUN=true` แล้วรัน `npm run dev` เปิดเมนู **ทดสอบการจำลอง** หรือไปที่ `/simulation-test` บน URL ที่ Vite แสดง
+1. เปิด `/simulation-test` บนเว็บตามลิงก์ตรง สำหรับเครื่องพัฒนาให้รัน `npm run dev` แล้วเปิดเมนู **ทดสอบการจำลอง** [หน้าจำลอง LINE บนเว็บจริง](https://civil-flood.vercel.app/simulation-test)
 2. กด **ดูตัวอย่าง Flex · เฝ้าระวัง** การ์ดใต้ปุ่มจะแสดงป้าย **[ทดสอบจำลอง]** กราฟหน้าตัดพร้อมชื่อและค่าของเส้น ระดับน้ำ **0.90 ม.รทก.** และส่วนต่าง **ต่ำกว่าเกณฑ์วิกฤต 0.10 ม.** ปุ่มนี้แสดงตัวอย่างในเว็บอย่างเดียว
 3. หากใช้ Postman ให้นำเข้า Collection จาก `simulation-test` เลือก **ดูตัวอย่าง Flex → ตัวอย่าง Flex · เฝ้าระวัง** กด **Send** แล้วเปิดแท็บ **Visualize** หรือเรียกจากเทอร์มินัลด้วยคำสั่งด้านล่าง ปรับพอร์ตตามที่ Vite แสดง [คู่มือ Postman ของโครงการ](../simulation-test/README.md)
 
@@ -63,8 +65,8 @@ node --test test/flex-message.test.js test/alert-service.test.js simulation-test
 
 ## ทดสอบบนมือถือและเปิดใช้งานอัตโนมัติ
 
-1. ใช้บัญชี LINE Official Account และผู้รับสำหรับทดสอบ ใส่ค่าของบัญชีนี้ใน `.env.local` คง `ALERTS_ENABLED=false` ตั้ง `ALERT_DRY_RUN=false` และเริ่ม Dev Server ใหม่
-2. กด **ส่ง LINE จริง · เฝ้าระวัง** ในหน้า `/simulation-test` หรือส่งคำขอชื่อเดียวกันในกลุ่ม **ส่ง LINE จริง · กด Send ทีละรายการ** บน Postman การกดหนึ่งครั้งส่งการ์ดหนึ่งข้อความไปยังผู้รับใน `LINE_TARGET_ID` ผล `accepted` หมายถึง LINE รับคำขอแล้ว ให้เปิดแชตและมองหาป้าย **[ทดสอบจำลอง]** [ขั้นตอนส่ง LINE ทดสอบผ่าน Postman](../simulation-test/README.md#ทดสอบการ์ด-line-ใน-postman)
+1. บนเว็บจริง ตั้ง `LINE_TEST_API_KEY` กับ `LINE_CHANNEL_ACCESS_TOKEN` ฝั่งเซิร์ฟเวอร์ พร้อมตั้งผู้รับ แล้วกรอกคีย์ทดสอบที่หน้าจำลอง วิธีตั้งค่าบน Vite อยู่ในคู่มือหน้าทดสอบ [คู่มือหน้าทดสอบ LINE](../simulation-test/README.md#ส่งการ์ดทดสอบเข้ามือถือ)
+2. กด **ส่ง LINE จริง · เฝ้าระวัง** ในหน้า `/simulation-test` หรือส่งคำขอชื่อเดียวกันใน Postman ระบบใช้ `LINE_TEST_TARGET_ID` หรือ `LINE_TARGET_ID` เมื่อเว้นว่าง ผล `accepted` หมายถึง LINE รับคำขอแล้ว ให้ตรวจการได้รับข้อความในแชตของผู้รับ [เงื่อนไข Push Message ของ LINE](https://developers.line.biz/en/reference/messaging-api/#send-push-message)
 3. ตั้ง `ALERT_DRY_RUN=true` และเริ่ม Dev Server ใหม่หลังทดสอบเสร็จ สำหรับระบบจริง ให้ทดสอบรอบอัตโนมัติด้วย dry run บน VM ที่มีไฟล์สถานะถาวร แล้วตั้ง `ALERTS_ENABLED=true` และ `ALERT_DRY_RUN=false` เมื่อพร้อมใช้ผู้รับจริง [เปิด worker หรือ HTTP scheduler](LINE_ALERT_SETUP.md#เลือกวิธีเรียกอัตโนมัติ)
 
 ## เส้นทางของข้อความในระบบ

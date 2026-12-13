@@ -7,6 +7,8 @@ import collectionUrl from "./Flood-SPU.postman_collection.json?url";
 import { TEST_SCENARIOS } from "./scenarios.js";
 import "./simulation-test.css";
 
+const hostedBuild = import.meta.env.PROD;
+
 function measurement(value, unit, decimals = 0) {
   return Number.isFinite(value) ? `${formatNumber(value, decimals)} ${unit}` : "ไม่มีข้อมูล";
 }
@@ -197,8 +199,8 @@ function PostmanTools() {
       <summary>ทดสอบผ่าน Postman</summary>
       <a className="button" href={collectionUrl} download="BimClub.postman_collection.json">ดาวน์โหลด Postman Collection</a>
       <p className="panel-note">
-        นำเข้าไฟล์ใน Postman แล้วปรับ <code>baseUrl</code> จาก <code>http://localhost:5173</code> ให้ตรงกับ Vite
-        เลือกคำขอในกลุ่มดูตัวอย่างแล้วเปิดแท็บ Visualize สำหรับคำขอส่งจริง ให้ตั้ง <code>lineAlertApiKey</code> และกด Send ทีละรายการ
+        นำเข้าไฟล์ใน Postman แล้วตั้ง <code>baseUrl</code> เป็น <code>{window.location.origin}</code> เลือกคำขอในกลุ่มดูตัวอย่างแล้วเปิดแท็บ Visualize
+        สำหรับคำขอส่งจริง ให้กรอกคีย์ <code>{hostedBuild ? "LINE_TEST_API_KEY" : "LINE_ALERT_API_KEY"}</code> ในตัวแปร <code>lineAlertApiKey</code> และกด Send ทีละรายการ
       </p>
       <dl className="reading-meta simulation-test-endpoints">
         <div><dt>ดูตัวอย่าง</dt><dd><code>POST /api/simulation-test?scenario=warning&amp;format=flex</code></dd></div>
@@ -210,11 +212,13 @@ function PostmanTools() {
 
 function LiveLineTestPanel() {
   const [feedback, setFeedback] = useState(null);
+  const [apiKey, setApiKey] = useState("");
   const sending = useRef(false);
   const isSending = feedback?.status === "sending";
+  const needsKey = hostedBuild && apiKey.trim() === "";
 
   async function sendTestMessage(scenario) {
-    if (sending.current) return;
+    if (sending.current || needsKey) return;
     sending.current = true;
     setFeedback({ status: "sending" });
 
@@ -222,6 +226,10 @@ function LiveLineTestPanel() {
       const params = new URLSearchParams({ scenario, format: "flex" });
       const response = await fetch(`/api/simulation-test/send-line?${params}`, {
         method: "POST",
+        headers: hostedBuild ? { Authorization: `Bearer ${apiKey.trim()}` } : undefined,
+        mode: "same-origin",
+        redirect: "error",
+        cache: "no-store",
         signal: AbortSignal.timeout(15_000),
       });
       const output = await response.json().catch(() => null);
@@ -230,7 +238,8 @@ function LiveLineTestPanel() {
           ? output.error : `ยังยืนยันผลการส่ง LINE ไม่ได้ (HTTP ${response.status})`;
         setFeedback({ status: "error", message });
       } else if (output?.status === "accepted" && typeof output.message === "string") {
-        setFeedback({ status: "accepted", message: output.message, flexMessage: output.flexMessage });
+        setApiKey("");
+        setFeedback({ status: "accepted", message: output.message, flexMessage: output.flexMessage, requestId: output.requestId });
       } else {
         setFeedback({ status: "error", message: "LINE ตอบกลับในรูปแบบที่ตรวจสอบผลไม่ได้" });
       }
@@ -244,19 +253,37 @@ function LiveLineTestPanel() {
   return (
     <Panel title="2. ส่งการ์ดทดสอบเข้า LINE" className="simulation-test-live-line">
       <p className="panel-note">
-        กดปุ่มของกรณีเดียวกับที่ดูตัวอย่างเพื่อส่งการ์ด <code>[ทดสอบจำลอง]</code> หนึ่งข้อความไปยังผู้รับที่ตั้งไว้
-        การส่งจริงใช้ <code>ALERT_DRY_RUN=false</code>
+        กดปุ่มของกรณีเดียวกับที่ดูตัวอย่างเพื่อส่งการ์ด <code>[ทดสอบจำลอง]</code> หนึ่งข้อความไปยังแชตหรือกลุ่มที่ผู้ดูแลตั้งไว้
+        {!hostedBuild && <> การส่งจริงใช้ <code>ALERT_DRY_RUN=false</code></>}
       </p>
+      {hostedBuild && (
+        <div className="simulation-test-key">
+          <label htmlFor="line-test-api-key">คีย์สำหรับส่ง LINE ทดสอบ</label>
+          <input
+            id="line-test-api-key"
+            type="password"
+            value={apiKey}
+            onChange={(event) => setApiKey(event.target.value)}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-describedby="line-test-api-key-help"
+            disabled={isSending}
+          />
+          <p id="line-test-api-key-help" className="small-text">ใช้คีย์ทดสอบที่ได้รับจากผู้ดูแลเว็บ รหัสจะถูกล้างหลัง LINE ตอบรับการส่ง</p>
+        </div>
+      )}
       <div className="simulation-test-actions">
-        <Button disabled={isSending} onClick={() => sendTestMessage("warning")}>ส่ง LINE จริง · เฝ้าระวัง</Button>
-        <Button disabled={isSending} onClick={() => sendTestMessage("overflow")}>ส่ง LINE จริง · วิกฤต</Button>
-        <Button disabled={isSending} onClick={() => sendTestMessage("daily")}>ส่ง LINE จริง · รายงานประจำวัน</Button>
+        <Button disabled={isSending || needsKey} onClick={() => sendTestMessage("warning")}>ส่ง LINE จริง · เฝ้าระวัง</Button>
+        <Button disabled={isSending || needsKey} onClick={() => sendTestMessage("overflow")}>ส่ง LINE จริง · วิกฤต</Button>
+        <Button disabled={isSending || needsKey} onClick={() => sendTestMessage("daily")}>ส่ง LINE จริง · รายงานประจำวัน</Button>
       </div>
       {isSending && <p className="panel-note" role="status">กำลังส่งข้อความไปยัง LINE…</p>}
       {feedback?.status === "error" && <p className="data-notice" role="alert">{feedback.message}</p>}
       {feedback?.status === "accepted" && (
         <>
-          <p className="panel-note" role="status">LINE รับคำขอส่งข้อความแล้ว</p>
+          <p className="panel-note" role="status">LINE รับคำขอส่งแล้ว ให้ตรวจข้อความในแชตของผู้รับที่ตั้งไว้</p>
+          {feedback.requestId && <p className="small-text">หมายเลขคำขอ LINE <code>{feedback.requestId}</code></p>}
           {feedback.flexMessage?.type === "flex"
             ? <FlexPayload message={feedback.flexMessage} label="การ์ด Flex ที่ส่ง" />
             : <pre>{feedback.message}</pre>}
