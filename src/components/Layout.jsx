@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { Activity, ChartNoAxesCombined, CloudRain, FlaskConical, LayoutGrid, MapPin, Menu, Waves, Wind } from "lucide-react";
+import { Activity, ChartNoAxesCombined, CloudRain, FlaskConical, LayoutGrid, MapPin, Menu, Settings, Waves, Wind } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { APP_NAME } from "@/config";
 import { Button } from "./ui/button";
@@ -52,6 +52,7 @@ function Navigation({ drawer = false }) {
           )}
         </>
       )}
+      <NavItem item={{ to: "/admin", label: "จัดการระบบ", icon: Settings }} drawer={drawer} />
     </nav>
   );
 }

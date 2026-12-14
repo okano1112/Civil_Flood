@@ -539,3 +539,9 @@ test("worker ตรวจระดับน้ำและเก็บสถา�
     clearTimeout(deadline);
   }
 });
+
+test("งานตรวจอัตโนมัติไม่ส่ง Broadcast ข้ามระบบผู้ดูแล", () => {
+  const f = fixture({ env: { ADMIN_REQUIRE_LOGIN: "true", LINE_DELIVERY_MODE: "broadcast" } });
+  assert.equal(f.service, null);
+  assert.equal(f.calls.length, 0);
+});

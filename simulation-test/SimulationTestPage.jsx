@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { FlaskConical } from "lucide-react";
 import { PageHeading, Panel, StationStatus } from "@/components/Monitoring";
 import { Button } from "@/components/ui/button";
+import { BANG_BUA_ART } from "@/config";
 import { formatNumber } from "@/lib/format";
 import collectionUrl from "./Flood-SPU.postman_collection.json?url";
+import { acceptAttempt, beginAttempt, readAttempt } from "./delivery.js";
 import { TEST_SCENARIOS } from "./scenarios.js";
 import "./simulation-test.css";
 
@@ -39,6 +42,10 @@ async function checkHostedBroadcastAccess() {
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
+      const output = await response.json().catch(() => null);
+      if (response.status === 403 && grant && output?.adminRequired) {
+        return { authorized: false, adminRequired: true, error: "" };
+      }
       return {
         authorized: false,
         error: grant
@@ -49,6 +56,7 @@ async function checkHostedBroadcastAccess() {
     const output = await response.json();
     return {
       authorized: output?.authorized === true,
+      adminRequired: output?.adminRequired === true,
       error: grant && output?.authorized !== true ? "เปิดสิทธิ์ผู้ดูแลไม่สำเร็จ กรุณาเปิดลิงก์ใหม่" : "",
     };
   } catch {
@@ -58,9 +66,9 @@ async function checkHostedBroadcastAccess() {
 
 function useHostedBroadcastAccess() {
   const request = useRef(null);
-  const [access, setAccess] = useState({ checking: hostedBroadcast, authorized: false, error: "" });
+  const [access, setAccess] = useState({ checking: hostedBroadcast || localBroadcast, authorized: false, error: "" });
   useEffect(() => {
-    if (!hostedBroadcast) return undefined;
+    if (!hostedBroadcast && !localBroadcast) return undefined;
     let active = true;
     // Keep the exchange pending across React StrictMode's effect replay after removing the fragment.
     request.current ??= checkHostedBroadcastAccess();
@@ -130,13 +138,20 @@ function flexLength(value, keywords = flexSpacing) {
   return Object.hasOwn(keywords, value) ? keywords[value] : /^\d+(?:\.\d+)?(?:px|%)$/.test(value) ? value : undefined;
 }
 
+function flexGradient(background) {
+  if (background?.type !== "linearGradient") return undefined;
+  const { angle, startColor, centerColor, centerPosition, endColor } = background;
+  const middle = centerColor ? `, ${centerColor} ${centerPosition ?? "50%"}` : "";
+  return `linear-gradient(${angle}, ${startColor}${middle}, ${endColor})`;
+}
+
 function FlexPart({ part, horizontal = false, spacing, hero = false }) {
   const margin = flexLength(part.margin ?? spacing);
   const style = {
     minWidth: 0,
     marginTop: horizontal ? undefined : margin,
     marginInlineStart: horizontal ? margin : undefined,
-    flex: Number.isFinite(part.flex) ? part.flex || "0 1 auto" : horizontal ? 1 : undefined,
+    flex: Number.isFinite(part.flex) ? part.flex || "0 0 auto" : horizontal ? 1 : undefined,
   };
   if (part.type === "box") {
     const row = part.layout !== "vertical";
@@ -151,11 +166,13 @@ function FlexPart({ part, horizontal = false, spacing, hero = false }) {
         position: part.position === "absolute" ? "absolute" : "relative",
         insetInlineStart: flexLength(part.offsetStart),
         insetBlockStart: flexLength(part.offsetTop),
+        insetBlockEnd: flexLength(part.offsetBottom),
         width: flexLength(part.width),
         height: flexLength(part.height),
         overflow: hero ? "hidden" : undefined,
         borderRadius: flexLength(part.cornerRadius),
         backgroundColor: part.backgroundColor,
+        backgroundImage: flexGradient(part.background),
         paddingTop: flexLength(part.paddingTop) ?? padding,
         paddingBottom: flexLength(part.paddingBottom) ?? padding,
         paddingInlineStart: flexLength(part.paddingStart) ?? padding,
@@ -191,9 +208,12 @@ function FlexPart({ part, horizontal = false, spacing, hero = false }) {
     }} />;
   }
   if (part.type === "image" && part.url?.startsWith("https://")) {
+    // The production asset may not have been deployed yet when previewing a local build.
+    const bundled = [BANG_BUA_ART.panorama, BANG_BUA_ART.logo].find((path) =>
+      part.url === productionOrigin + path || part.url === window.location.origin + path);
     return <img
-      src={part.url}
-      alt="ภาพประกอบคลองบางบัว"
+      src={bundled ?? part.url}
+      alt={part.url.endsWith(BANG_BUA_ART.logo) ? "โลโก้มหาวิทยาลัยศรีปทุม" : "ภาพประกอบคลองบางบัว"}
       referrerPolicy="no-referrer"
       style={{ ...style, aspectRatio: part.aspectRatio?.replace(":", " / "), objectFit: part.aspectMode === "cover" ? "cover" : "contain" }}
     />;
@@ -216,7 +236,7 @@ function FlexPart({ part, horizontal = false, spacing, hero = false }) {
   return null;
 }
 
-function FlexPayload({ message, label = "ตัวอย่างการ์ด Flex Message" }) {
+export function FlexPayload({ message, label = "ตัวอย่างการ์ด Flex Message" }) {
   const bubble = message?.contents;
   if (message?.type !== "flex" || bubble?.type !== "bubble") return null;
   const blocks = [bubble.header, bubble.hero, bubble.body, bubble.footer].filter(Boolean);
@@ -242,44 +262,87 @@ function FlexPayload({ message, label = "ตัวอย่างการ์ด
   );
 }
 
-function BroadcastConfirmation({ scenario, label }) {
-  const [feedback, setFeedback] = useState(null);
-  const requestKey = useRef(null);
+function savedFeedback(slot, previewId) {
+  try {
+    const attempt = readAttempt(localStorage, slot, previewId);
+    if (!attempt) return null;
+    if (attempt.state === "accepted") return { status: "accepted", historyPending: attempt.historyPending, requestId: attempt.requestId };
+    if (attempt.state === "expired") return {
+      status: "error", canRetry: false, message: "คำขอก่อนหน้าหมดเวลาแล้ว ตรวจประวัติก่อนเริ่มรายการใหม่",
+    };
+    return { status: "error", message: "มีคำขอที่ยังไม่ทราบผล ตรวจประวัติหรือใช้คำขอเดิมเพื่อป้องกันการส่งซ้ำ" };
+  } catch {
+    return { status: "error", canRetry: false, message: "ไม่สามารถเก็บเลขคำขอได้ กรุณาเปิดพื้นที่จัดเก็บของเบราว์เซอร์" };
+  }
+}
+
+export function BroadcastConfirmation({ scenario, label, endpoint, previewId, operationId, expires, onAccepted }) {
+  const live = scenario === "live";
+  const [expired, setExpired] = useState(() => Boolean(expires && Date.now() >= expires));
+  useEffect(() => {
+    if (!expires) return;
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, expires - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [expires]);
+  const destination = endpoint ?? (hostedBroadcast ? "/api/simulation-test?action=broadcast" : "/api/simulation-test/broadcast");
+  const slot = `bimclub:line:${destination}:${scenario}`;
+  const [feedback, setFeedback] = useState(() => savedFeedback(slot, previewId));
   const sending = useRef(false);
   const isSending = feedback?.status === "sending";
   const accepted = feedback?.status === "accepted";
+  const canReset = !live && (accepted || feedback?.canRetry === false) && !feedback?.historyPending;
+
+  function resetTest() {
+    try {
+      localStorage.removeItem(slot);
+      setFeedback(null);
+    } catch {
+      setFeedback(savedFeedback(slot, previewId));
+    }
+  }
 
   async function confirmBroadcast() {
-    if (sending.current || accepted) return;
+    if (sending.current || accepted || expired || !previewId || (live && !operationId)) return;
     sending.current = true;
     setFeedback({ status: "sending" });
-
     try {
-      requestKey.current ??= crypto.randomUUID();
+      const attempt = beginAttempt(localStorage, slot, previewId, operationId);
+      if (attempt.state !== "pending") {
+        setFeedback(savedFeedback(slot, previewId));
+        return;
+      }
       const params = new URLSearchParams({ scenario, format: "flex" });
-      const endpoint = hostedBroadcast
-        ? `/api/simulation-test?action=broadcast&${params}`
-        : `/api/simulation-test/broadcast?${params}`;
-      const response = await fetch(endpoint, {
+      const response = await fetch(`${destination}${destination.includes("?") ? "&" : "?"}${params}`, {
         method: "POST",
-        headers: { "Idempotency-Key": requestKey.current },
+        headers: { "Idempotency-Key": attempt.key, "X-BimClub-Preview": previewId },
         mode: "same-origin",
         redirect: "error",
         cache: "no-store",
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(23_000),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.status !== "accepted") {
-        const accessExpired = hostedBroadcast && (response.status === 401 || response.status === 403);
-        const message = accessExpired
+        const accessExpired = Boolean(endpoint || hostedBroadcast) && (response.status === 401 || response.status === 403);
+        const message = accessExpired && !endpoint
           ? "สิทธิ์ส่ง Broadcast หมดอายุ กรุณาเปิดหน้าส่งบนเว็บจริงจากหน้าทดสอบในเครื่องอีกครั้ง"
           : result?.error || `ยังยืนยันผลการส่งไม่ได้ (HTTP ${response.status})`;
-        setFeedback({ status: "error", message, accessExpired });
+        setFeedback({
+          status: "error",
+          message: result?.historyPending ? `${message} · บันทึกประวัติไม่ได้ กรุณาตรวจผลก่อนส่งอีกครั้ง` : message,
+          canRetry: !accessExpired && result?.retryable !== false,
+        });
         return;
       }
-      setFeedback({ status: "accepted", requestId: result.requestId });
+      const receipt = { status: "accepted", requestId: result.requestId, historyPending: result.historyPending };
+      try {
+        acceptAttempt(localStorage, slot, attempt, receipt.historyPending, receipt.requestId);
+      } catch {
+        receipt.storageError = true;
+      }
+      setFeedback(receipt);
+      onAccepted?.(result);
     } catch {
-      setFeedback({ status: "error", message: "ยังยืนยันผลการส่งไม่ได้ ลองอีกครั้งจากกล่องนี้เพื่อใช้คำขอเดิม" });
+      setFeedback({ status: "error", message: "ยังยืนยันผลการส่งไม่ได้ ตรวจประวัติหรือใช้คำขอเดิมเท่านั้น" });
     } finally {
       sending.current = false;
     }
@@ -287,9 +350,15 @@ function BroadcastConfirmation({ scenario, label }) {
 
   return (
     <div className="simulation-test-broadcast">
+      {expired && !accepted && !isSending && <p role="alert" className="data-notice">ข้อมูลหมดอายุแล้ว กรุณาโหลดตัวอย่างใหม่</p>}
+      {accepted && <p role="status">LINE รับคำขอนี้แล้ว</p>}
+      {feedback?.historyPending && <p role="alert" className="data-notice">ยังบันทึกผลลงประวัติไม่ได้ โปรดเก็บเลขคำขอไว้และงดส่งซ้ำ</p>}
+      {feedback?.status === "error" && <p role="alert" className="data-notice">{feedback.message}</p>}
       <Dialog.Root>
         <Dialog.Trigger asChild>
-          <Button>{accepted ? "ดูผลการส่ง Broadcast" : "ส่งการ์ดนี้ถึงเพื่อนทั้งหมด"}</Button>
+          <Button variant="primary" disabled={!previewId || (live && !operationId) || (expired && !accepted)}>
+            {accepted ? "ดูผลการส่ง Broadcast" : feedback?.status === "error" ? "ตรวจคำขอเดิม" : "ส่งการ์ดนี้ถึงเพื่อนทั้งหมด"}
+          </Button>
         </Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Overlay className="simulation-test-broadcast-overlay" />
@@ -298,14 +367,21 @@ function BroadcastConfirmation({ scenario, label }) {
             onEscapeKeyDown={(event) => { if (sending.current) event.preventDefault(); }}
             onInteractOutside={(event) => { if (sending.current) event.preventDefault(); }}
           >
-            <Dialog.Title>ส่งการ์ดทดสอบถึงเพื่อนทั้งหมด</Dialog.Title>
-            <Dialog.Description>กรณี {label} · ผู้รับคือเพื่อนของ LINE Official Account ที่ตั้งไว้ ข้อความจะมีป้าย [ทดสอบจำลอง]</Dialog.Description>
+            <Dialog.Title>{accepted ? "ผลการส่ง LINE" : live ? "ส่งข้อมูลตรวจวัดจริงถึงเพื่อนทั้งหมด" : "ส่งการ์ดทดสอบถึงเพื่อนทั้งหมด"}</Dialog.Title>
+            <Dialog.Description>
+              {live ? "คลองบางบัว" : "[ทดสอบจำลอง]"} · {label}
+              <br />ผู้รับคือเพื่อนทั้งหมดที่รับข้อความได้จาก LINE OA ที่ตั้งไว้ การส่งใช้โควตาของบัญชี
+            </Dialog.Description>
             {isSending && <p role="status">กำลังส่งคำขอไปยัง LINE…</p>}
+            {expired && !accepted && !isSending && <p role="alert">ข้อมูลหมดอายุแล้ว ปิดหน้าต่างนี้แล้วโหลดตัวอย่างใหม่</p>}
             {feedback?.status === "error" && <p className="data-notice" role="alert">{feedback.message}</p>}
-            {accepted && <p role="status">LINE รับคำขอ Broadcast แล้ว{feedback.requestId && <> · หมายเลขคำขอ <code>{feedback.requestId}</code></>}</p>}
+            {accepted && <p role="status">LINE รับคำขอแล้ว ยังยืนยันผลรายคนไม่ได้{feedback.requestId && <> · เลขคำขอ <code>{feedback.requestId}</code></>}</p>}
+            {feedback?.historyPending && <p role="alert">ยังยืนยันการบันทึกประวัติไม่ได้ โปรดเก็บเลขคำขอและงดส่งซ้ำ</p>}
+            {feedback?.storageError && <p role="alert">บันทึกผลในเครื่องไม่ได้ กรุณาตรวจประวัติก่อนส่งอีกครั้ง</p>}
             <div className="simulation-test-actions">
               <Dialog.Close asChild><Button disabled={isSending}>{accepted ? "ปิด" : "ยกเลิก"}</Button></Dialog.Close>
-              {!accepted && !feedback?.accessExpired && <Button variant="primary" disabled={isSending} onClick={confirmBroadcast}>{feedback?.status === "error" ? "ลองส่งคำขอเดิมอีกครั้ง" : "ยืนยันส่ง LINE จริง"}</Button>}
+              {!expired && !accepted && feedback?.canRetry !== false && <Button variant="primary" disabled={isSending} onClick={confirmBroadcast}>{feedback?.status === "error" ? "ลองส่งคำขอเดิมอีกครั้ง" : "ยืนยันส่ง LINE จริง"}</Button>}
+              {canReset && <Dialog.Close asChild><Button onClick={resetTest}>เตรียมทดสอบครั้งใหม่</Button></Dialog.Close>}
             </div>
           </Dialog.Content>
         </Dialog.Portal>
@@ -360,7 +436,7 @@ function OpenHostedBroadcastButton() {
 
 function LinePreviewPanel({ onPreview, isRunning, preview, access }) {
   const flexMessage = preview?.flexMessage;
-  const canBroadcast = localBroadcast || access.authorized;
+  const canBroadcast = !access.checking && !access.adminRequired && (localBroadcast || access.authorized);
   return (
     <Panel title="1. ดูตัวอย่างการ์ด LINE">
       <p className="panel-note">
@@ -376,9 +452,9 @@ function LinePreviewPanel({ onPreview, isRunning, preview, access }) {
       </div>
       <FlexPayload message={flexMessage} />
       {canBroadcast && flexMessage && (
-        <BroadcastConfirmation scenario={preview.scenario} label={preview.steps[0].label} />
+        <BroadcastConfirmation key={preview.previewId} scenario={preview.scenario} previewId={preview.previewId} label={preview.steps[0].label} />
       )}
-      {localBroadcast && <OpenHostedBroadcastButton />}
+      {localBroadcast && canBroadcast && <OpenHostedBroadcastButton />}
     </Panel>
   );
 }
@@ -402,6 +478,7 @@ function PostmanTools() {
 
 function LiveLineTestPanel() {
   const [feedback, setFeedback] = useState(null);
+  const pending = useRef(new Map());
   const sending = useRef(false);
   const isSending = feedback?.status === "sending";
 
@@ -412,8 +489,10 @@ function LiveLineTestPanel() {
 
     try {
       const params = new URLSearchParams({ scenario, format: "flex" });
+      if (!pending.current.has(scenario)) pending.current.set(scenario, crypto.randomUUID());
       const response = await fetch(`/api/simulation-test/send-line?${params}`, {
         method: "POST",
+        headers: { "Idempotency-Key": pending.current.get(scenario) },
         mode: "same-origin",
         redirect: "error",
         cache: "no-store",
@@ -425,6 +504,7 @@ function LiveLineTestPanel() {
           ? output.error : `ยังยืนยันผลการส่ง LINE ไม่ได้ (HTTP ${response.status})`;
         setFeedback({ status: "error", message });
       } else if (output?.status === "accepted" && typeof output.message === "string") {
+        pending.current.delete(scenario);
         setFeedback({ status: "accepted", message: output.message, flexMessage: output.flexMessage, requestId: output.requestId });
       } else {
         setFeedback({ status: "error", message: "LINE ตอบกลับในรูปแบบที่ตรวจสอบผลไม่ได้" });
@@ -513,10 +593,16 @@ export default function SimulationTestPage() {
       </p>
       {error && <p className="data-notice" role="alert">{error}</p>}
       <LinePreviewPanel onPreview={runTest} isRunning={isRunning} preview={result} access={broadcastAccess} />
-      {hostedBuild && !broadcastAccess.checking && !broadcastAccess.authorized && (
+      {(hostedBuild || broadcastAccess.adminRequired) && !broadcastAccess.checking && !broadcastAccess.authorized && (
         <Panel title="จัดการประกาศ LINE">
-          <p className="panel-note">ผู้ดูแลสามารถส่งการ์ดจากหน้านี้เมื่อเปิดผ่านลิงก์ส่วนตัว</p>
-          <a className="button" href="https://manager.line.biz/" target="_blank" rel="noopener">เปิด LINE Official Account Manager</a>
+          {broadcastAccess.adminRequired ? (
+            <Link className="button" to="/admin">เข้าสู่หน้าจัดการ</Link>
+          ) : (
+            <>
+              <p className="panel-note">ผู้ดูแลสามารถส่งการ์ดจากหน้านี้เมื่อเปิดผ่านลิงก์ส่วนตัว</p>
+              <p className="panel-note">หากมีสิทธิ์ส่ง ปุ่มยืนยันจะปรากฏใต้ตัวอย่างการ์ด</p>
+            </>
+          )}
         </Panel>
       )}
       {!hostedBuild && <LiveLineTestPanel />}

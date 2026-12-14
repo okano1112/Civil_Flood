@@ -1,11 +1,5 @@
-const CANAL_BUILDING_TOPS = [185, 147, 178, 120, 150, 168, 128, 179, 141, 172, 116, 177, 157, 140, 170, 186, 140, 155, 183, 148];
-const CANAL_HOMES = [
-  [514, 185, "#b9a992"], [600, 192, "#a6b9b6"], [686, 185, "#d0ba9e"],
-  [772, 192, "#a5b8ac"], [858, 185, "#c2b3a5"],
-];
-const CANAL_TREES = [
-  [24, 1.4], [63, 0.9], [306, 1.25], [465, 1.3], [495, 0.7], [594, 0.45], [764, 0.5], [946, 1.15],
-];
+import { useId } from "react";
+import { BANG_BUA_ART } from "@/config";
 
 function Trees({ positions }) {
   return positions.map(([x, scale]) => (
@@ -18,61 +12,61 @@ function Trees({ positions }) {
   ));
 }
 
-function BangBuaBackdrop() {
+const LAMPS = [77, 269, 479, 723, 943];
+
+// Keep the original wordmark and the building in the same coordinate system when cropped.
+export function BangBuaPanorama({ tint, night, ...viewport }) {
+  const { panorama, logo, sign } = BANG_BUA_ART;
+  const width = 1536 * sign.width;
+  const height = (width - 22) * 666 / 1113 + 20;
   return (
-    <>
-      <g fill="var(--far)" opacity=".7">
-        {CANAL_BUILDING_TOPS.map((top, index) => (
-          <rect key={index} x={index * 48} y={top} width="42" height={260 - top} rx="1" />
-        ))}
+    <svg viewBox="0 0 1536 512" overflow="hidden" {...viewport}>
+      <image href={panorama} width="1536" height="512" filter={tint} />
+      <g transform={`translate(${1536 * sign.left} ${512 * sign.top}) skewY(-1.1)`}>
+        <rect x="5" y="6" width={width} height={height} fill="#12273f" opacity=".5" />
+        <rect y="3" width={width} height={height} fill="#8d959b" />
+        <rect width={width} height={height} fill={night ? "#ced9eb" : "#fffdf8"} />
+        <image href={logo} x="11" y="10" width={width - 22} height={height - 20} />
       </g>
+    </svg>
+  );
+}
 
-      <path d="M72 55L91 43H283L296 55Z" fill="var(--rooflight)" />
-      <rect x="72" y="55" width="222" height="158" fill="var(--facade)" />
-      <path d="M294 55L315 67V216L294 224Z" fill="var(--side)" />
-      {Array.from({ length: 14 }, (_, floor) => (
-        <g key={floor} transform={`translate(0 ${64 + floor * 10})`}>
-          <rect x="82" width="200" height="5" rx="1" fill="var(--glass)" />
-          <path d="M103 0v5m37 -5v5m37 -5v5m37 -5v5m37 -5v5" stroke="var(--facade)" strokeWidth="1.5" />
-        </g>
-      ))}
-      <rect x="72" y="55" width="222" height="7" fill="var(--rooflight)" />
-      <rect x="71" y="210" width="224" height="47" fill="#a66a60" />
-      <path d="M87 215h51v42H87zM153 218h60v39h-60zM228 215h50v42h-50z" fill="var(--glass)" />
-      <rect x="146" y="210" width="73" height="7" rx="2" fill="#ed4c91" />
-
-      {/* ป้าย SPU บนด้านหน้าอาคาร */}
-      <rect x="118" y="66" width="130" height="85" rx="4" fill="#fff" stroke="#ecdae2" />
-      <image href="/spu-logo.png" x="128" y="75" width="110" height="66" />
-
-      <rect x="320" y="144" width="138" height="114" fill="var(--side)" />
-      <rect x="326" y="149" width="126" height="77" fill="var(--glass)" />
-      {Array.from({ length: 40 }, (_, index) => (
-        <rect
-          key={index}
-          x={330 + 15 * (index % 8)}
-          y={153 + 15 * Math.floor(index / 8)}
-          width="9"
-          height="7"
-          rx="1"
-          fill="var(--window)"
-          opacity=".74"
-        />
-      ))}
-      <rect x="326" y="229" width="126" height="29" fill="var(--facade)" />
-
-      {CANAL_HOMES.map(([x, y, color]) => (
-        <g key={x} transform={`translate(${x} ${y})`}>
-          <rect width="80" height={260 - y} fill={color} />
-          <path d="M-5 0L40 -21L85 0Z" fill="var(--roof)" />
-          <path d="M11 9h21v18H11zM48 9h21v18H48z" fill="var(--window)" />
-          <path d="M12 42h19v20H12zM46 40h22v28H46z" fill="var(--glass)" />
-          <path d="M3 32H77M7 27V34M22 27V34M37 27V34M52 27V34M67 27V34" stroke="#e6ded1" strokeWidth="1.5" />
-          <path d="M0 34H80" stroke="#f1e5d1" strokeWidth="3" />
-        </g>
-      ))}
-      <Trees positions={CANAL_TREES} />
-    </>
+function BangBuaBackdrop({ day, raining }) {
+  const id = useId();
+  const tint = day
+    ? ".46 .12 .04 0 .02  .06 .46 .12 0 .06  .04 .15 .52 0 .09  0 0 0 1 0"
+    : ".12 .02 .01 0 .01  .03 .18 .08 0 .04  .04 .08 .40 0 .09  0 0 0 1 0";
+  return (
+    <g>
+      <defs>
+        <filter id={id + "-tint"} colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values={tint} />
+        </filter>
+        <radialGradient id={id + "-light"}>
+          <stop stopColor="#fff2b0" stopOpacity=".97" />
+          <stop offset=".26" stopColor="#ffc46c" stopOpacity=".5" />
+          <stop offset="1" stopColor="#ffad49" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <BangBuaPanorama x="0" y="-60" width="960" height="320" night={!day}
+        tint={day && !raining ? undefined : `url(#${id}-tint)`} />
+      {!day && (
+        <>
+          <g fill="#ffe6a2" opacity=".66">
+            <path d="M171 17h10v9h-10ZM315 37h11v9h-11ZM192 59h15v9h-15ZM265 58h13v9h-13Z" />
+            <path d="M572 134h7v12h-7ZM604 134h8v13h-8ZM649 134h6v12h-6ZM764 129h7v18h-7ZM786 129h9v17h-9ZM915 129h9v14h-9Z" />
+          </g>
+          {LAMPS.map((x) => (
+            <g key={x} transform={`translate(${x} 144)`}>
+              <circle r="46" fill={`url(#${id}-light)`} />
+              <path d="M-6-4H6L4 6H-4Z" fill="#fff7ce" />
+              <ellipse cy="104" rx="44" ry="11" fill={`url(#${id}-light)`} opacity=".75" />
+            </g>
+          ))}
+        </>
+      )}
+    </g>
   );
 }
 
@@ -130,6 +124,6 @@ function ChaoPhrayaBackdrop() {
   );
 }
 
-export function WaterwayBackdrop({ river }) {
-  return <g aria-hidden="true">{river ? <ChaoPhrayaBackdrop /> : <BangBuaBackdrop />}</g>;
+export function WaterwayBackdrop({ river, day, raining }) {
+  return <g aria-hidden="true">{river ? <ChaoPhrayaBackdrop /> : <BangBuaBackdrop day={day} raining={raining} />}</g>;
 }

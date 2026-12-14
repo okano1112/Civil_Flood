@@ -15,6 +15,7 @@ import { RainfallPage, WindPage } from "@/pages/WeatherPages";
 const MapPage = lazy(() => import("@/pages/MapPage"));
 const SimulationPage = lazy(() => import("@/pages/SimulationPage"));
 const SimulationTestPage = lazy(() => import("../simulation-test/SimulationTestPage.jsx"));
+const AdminPage = lazy(() => import("@/pages/AdminPage"));
 const client = new QueryClient();
 
 createRoot(document.getElementById("root")).render(
@@ -33,6 +34,7 @@ createRoot(document.getElementById("root")).render(
               <Route path="wind" element={<WindPage />} />
               <Route path="simulation" element={<SimulationPage />} />
               <Route path="simulation-test" element={<SimulationTestPage />} />
+              <Route path="admin" element={<AdminPage />} />
               <Route path="*" element={<PageHeading title="ไม่พบหน้านี้"><Link className="text-link" to="/">กลับหน้าภาพรวม</Link></PageHeading>} />
             </Routes>
           </Suspense>

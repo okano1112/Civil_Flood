@@ -36,7 +36,7 @@
 
 ## ผล refactor รอบ 7 ธันวาคม 2569
 
-ทดสอบใน worktree จาก commit `1735140` ผล baseline ก่อนแก้โค้ดอยู่ใน [Repository audit](REPOSITORY_AUDIT.md) การทดสอบอัตโนมัติให้ fetch ใช้ mock และไม่ส่ง LINE จริง ส่วนการตรวจ HTTP ของแหล่งข้อมูลจริงเป็นการตรวจแยกตาม [Data validation report](DATA_VALIDATION_REPORT.md)
+ทดสอบใน worktree จาก commit `1735140` ก่อนแก้โค้ดผ่าน 30 เทสต์ รวมถึง lint และ build การทดสอบอัตโนมัติให้ fetch ใช้ mock และไม่ส่ง LINE จริง ส่วนการตรวจ HTTP ของแหล่งข้อมูลจริงเป็นการตรวจแยกตาม [Data validation report](DATA_VALIDATION_REPORT.md)
 
 | การตรวจ | ผล |
 | --- | --- |
@@ -92,7 +92,6 @@ Node v25.4.0 แสดง environment warning เรื่อง localStorage �
 - [docs/FUTURE_EXTENSIONS.md](FUTURE_EXTENSIONS.md)
 - [docs/LINE_ALERT_SETUP.md](LINE_ALERT_SETUP.md)
 - [docs/MAINTENANCE.md](MAINTENANCE.md)
-- [docs/REPOSITORY_AUDIT.md](REPOSITORY_AUDIT.md)
 - [docs/SECURITY.md](SECURITY.md)
 - [docs/TEST_REPORT.md](TEST_REPORT.md)
 - [scripts/compare-water-sources.js](../scripts/compare-water-sources.js)

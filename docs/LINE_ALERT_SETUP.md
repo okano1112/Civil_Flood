@@ -1,5 +1,7 @@
 # ตั้งค่าแจ้งเตือน LINE สำหรับ BimClub
 
+สำหรับการส่งด้วยปุ่มจากเว็บเดิม ให้ดู [คู่มือ Admin และการส่งการ์ดค่าจริง](ADMIN_SETUP.md) เมื่อเปิด `ADMIN_REQUIRE_LOGIN=true` เซิร์ฟเวอร์จะสงวน Broadcast ให้หน้าผู้ดูแล การตั้งค่า Broadcast ของ API ข้อความและงานอัตโนมัติด้านล่างใช้กับระบบที่ยังไม่ได้เปิดโหมดนี้
+
 `POST /api/alerts/line` รับข้อความที่ระบบที่ได้รับอนุญาตสร้างเอง ส่วน `POST /api/alerts/check` อ่านระดับน้ำจาก backend และประเมินหนึ่งรอบ โดยทั้งสองเส้นทางใช้ Bearer key และส่ง `Cache-Control: no-store` การแจ้งเตือนอัตโนมัติเริ่มจากปิดและต้องใช้ writable persistent storage ก่อนเปิดใช้งาน
 
 ## ข้อความที่ระบบส่ง
@@ -22,7 +24,7 @@
 | `LINE_TARGET_ID` | ว่าง | ผู้รับ Push หนึ่งรายการ ใช้กับ manual API และเป็นตัวสำรองสำหรับผู้รับการ์ดทดสอบ |
 | `LINE_ALERT_API_KEY` | ว่าง | Bearer key สำหรับเส้นทาง LINE ทั้งสอง ใช้คีย์คนละตัวกับ Channel access token |
 | `LINE_MESSAGE_FORMAT` | `text` | ตั้ง `flex` เพื่อใช้การ์ดกราฟิกกับรายงานประจำวันและแจ้งเตือนอัตโนมัติ |
-| `LINE_PUBLIC_BASE_URL` | ว่าง | Origin HTTPS สาธารณะของเว็บสำหรับปุ่มเปิดเว็บและภาพคลื่น APNG ของรายงาน |
+| `LINE_PUBLIC_BASE_URL` | ว่าง | Origin HTTPS สาธารณะของเว็บสำหรับปุ่มเปิดเว็บ ภาพคลองบางบัว และภาพคลื่นสำรอง |
 | `LINE_TEST_IMAGE_URL` | ว่าง | URL ภาพ PNG สาธารณะผ่าน HTTPS สำหรับใช้แทนกราฟหน้าตัดในการ์ดทดสอบ |
 | `ALERTS_ENABLED` | `false` | เปิดระบบตรวจเงื่อนไขอัตโนมัติด้วย `true` |
 | `ALERT_DRY_RUN` | `true` สำหรับอัตโนมัติ | `true` บันทึกผลโดยไม่ส่งข้อความ และใช้ไฟล์ `.dry-run` แยกจาก live ระบบ manual และระบบทดสอบจะไม่ส่งจริงหากไม่ได้ตั้ง `false` อย่างชัดเจน |
@@ -73,7 +75,7 @@ LINE นับโควตาตามจำนวนผู้รับและ
 
 รัน `npm run dev` เปิด **ทดสอบการจำลอง** แล้วกด **ดูตัวอย่าง Flex · เฝ้าระวัง** การ์ดจะแสดงบนหน้าเว็บจาก JSON ชุดเดียวกับปุ่ม **ส่ง LINE จริง · เฝ้าระวัง** การดูตัวอย่างไม่ส่งเข้าแชต หากใช้ Postman ให้เปิดกลุ่ม **ดูตัวอย่าง Flex** แล้วเลือกแท็บ **Visualize** หลังเรียกคำขอ [คู่มือดูตัวอย่างและส่งการ์ดทดสอบ](LINE_FLEX_CARD.md#ดูตัวอย่างโดยไม่ส่งจริง) · [คู่มือ Postman](../simulation-test/README.md#ทดสอบการ์ด-line-ใน-postman)
 
-การ์ดเฝ้าระวัง วิกฤต และน้ำลดแสดงกราฟหน้าตัดคลองบางบัวพร้อมชื่อและค่าของแต่ละเส้น ระดับน้ำ เกณฑ์วิกฤต และส่วนต่าง กราฟวาดจาก Flex JSON เมื่อกำหนด `LINE_PUBLIC_BASE_URL` การ์ดมีปุ่ม **เปิด Live Dashboard** ส่วนภาพคลื่นของรายงานประจำวันโหลดจาก `/line/water-wave.png` การเคลื่อนไหวขึ้นกับการตั้งค่า Auto-play GIFs ของ LINE [คู่มือการ์ดแจ้งเตือน LINE](LINE_FLEX_CARD.md) · [LINE Flex Image](https://developers.line.biz/en/reference/messaging-api/nojs/#f-image)
+การ์ดเฝ้าระวัง วิกฤต และน้ำลดแสดงกราฟหน้าตัดคลองบางบัวพร้อมชื่อและค่าของแต่ละเส้น ระดับน้ำ เกณฑ์วิกฤต และส่วนต่าง เมื่อกำหนด `LINE_PUBLIC_BASE_URL` การ์ดมีปุ่ม **เปิด Live Dashboard** และโหลดฉากจาก `/line/bang-bua.jpg` เมื่อมีข้อมูลตลิ่งและท้องคลองครบ โดยใช้ Flex JSON วาดระดับน้ำและป้ายกำกับ รายงานประจำวันใช้ภาพคลองเช่นกันและสำรองด้วยภาพคลื่น `/line/water-wave.png` เมื่อไม่มีข้อมูลพอวาดหน้าตัด การเคลื่อนไหวขึ้นกับการตั้งค่า Auto-play GIFs ของ LINE [คู่มือการ์ดแจ้งเตือน LINE](LINE_FLEX_CARD.md) · [LINE Flex Image](https://developers.line.biz/en/reference/messaging-api/nojs/#f-image)
 
 Local smoke test ใช้ `LINE_ALERT_API_KEY` สำหรับทดสอบและค่าใน `.env.local` ดังนี้ เปลี่ยน `ALERT_STATE_PATH` ให้เป็น absolute path นอก Git checkout แล้วรัน `npm run build` และ `npm start`
 

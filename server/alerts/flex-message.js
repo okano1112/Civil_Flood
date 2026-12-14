@@ -7,6 +7,10 @@ const THEMES = {
   outage: { title: "ข้อมูลระดับน้ำขาดช่วง", accent: "#423D58", background: "#F0EDF6" },
 };
 const LEVEL_THEMES = {
+  normal: {
+    title: "รายงานระดับน้ำล่าสุด", badge: "ต่ำกว่าเกณฑ์เตือน", accent: "#165E46", background: "#E7F5EE",
+    advice: "ค่าที่วัดได้อยู่ต่ำกว่าเกณฑ์เฝ้าระวังของสถานีคลองบางบัว",
+  },
   warning: {
     title: "แจ้งเตือนระดับน้ำสูง", badge: "เฝ้าระวัง", accent: "#A84E00", background: "#FCE8D8",
     advice: "ควรติดตามระดับน้ำอย่างต่อเนื่อง",
@@ -33,12 +37,16 @@ function publicHttpsUrl(value) {
   }
 }
 
-function flexHero({ simulation, simulationImageUrl, origin, levelTheme, profile }) {
+function flexHero({ simulation, simulationImageUrl, origin, levelTheme, profile, kind }) {
   const customImage = simulation ? publicHttpsUrl(simulationImageUrl) : null;
   if (customImage) {
     return { type: "image", url: customImage.href, size: "full", aspectRatio: "1024:539", aspectMode: "fit" };
   }
-  if (levelTheme || simulation) return buildCanalProfile(profile);
+  if (levelTheme || simulation) return buildCanalProfile({ ...profile, origin });
+  if (kind === "daily") {
+    const chart = buildCanalProfile({ ...profile, origin, requireChannel: true });
+    if (chart) return chart;
+  }
   if (!origin) return null;
   return {
     type: "image", url: `${origin}/line/water-wave.png`, size: "full", aspectRatio: "3:1", aspectMode: "fit", animated: true,
@@ -153,7 +161,7 @@ export function buildLineFlex({
 
   const origin = publicHttpsUrl(publicBaseUrl)?.origin;
   const hero = flexHero({
-    simulation, simulationImageUrl, origin, levelTheme,
+    simulation, simulationImageUrl, origin, levelTheme, kind,
     profile: { waterLevel, warningLevel, criticalLevel, verticalDatum, context: alertContext },
   });
   const illustrationNote = hero?.type === "box" ? "รูปทรงคลองเป็นภาพประกอบ" : "ภาพประกอบคลองบางบัว";
@@ -164,7 +172,7 @@ export function buildLineFlex({
     });
   } else {
     body = [];
-    if (simulation && hero) body.push({
+    if (hero && (simulation || hero.type === "box")) body.push({
       type: "text", text: illustrationNote,
       size: "xs", color: "#536576", wrap: true,
     });

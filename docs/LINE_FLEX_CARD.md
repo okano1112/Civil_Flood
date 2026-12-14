@@ -11,6 +11,15 @@ BimClub ใช้ LINE Flex Message แสดงกราฟหน้าตั�
 
 รายงานประจำวันและข้อความแจ้งข้อมูลขาดช่วงใช้รูปแบบรายงาน Flex พร้อมรายละเอียดตามประเภทเหตุ รายงานประจำวันแสดงข้อมูลฝนเมื่อมีพยากรณ์
 
+## ภาพคลองบางบัว
+
+การ์ดแจ้งเตือน การ์ดค่าจริงจากหน้า Admin และรายงานประจำวันที่มีข้อมูลระดับน้ำ ตลิ่ง และท้องคลองครบ ใช้ภาพประกอบเดียวกับหน้าเว็บ [ไฟล์ภาพคลองบางบัว](../public/line/bang-bua.jpg) ภาพนี้สร้างขึ้นเพื่อสื่อบรรยากาศชุมชน ตำแหน่งอาคารและความกว้างคลองเป็นการประมาณ อ้างอิงแนวทางเดินและชุมชนจาก [MIT DUSP](https://dusp.mit.edu/news/highlighting-power-neighborhoods-more-equitable-and-resilient-future) และแนวไฟส่องสว่างจาก [คณะวิศวกรรมศาสตร์ ม.ศรีปทุม](https://www.spu.ac.th/fac/engineer/spusoe-pedestrian-routes-and-smart-lighting-systems-development/)
+
+- ป้ายบนอาคารสีขาวใช้ [โลโก้ SPU](../public/spu-logo.png) ที่เว็บและ LINE โหลดแยกจากภาพคลอง อาคารนี้เป็นภาพประกอบของมหาวิทยาลัยศรีปทุม ไม่ได้ระบุหมายเลขอาคารจริง
+- ภาพ JPEG แสดงเฉพาะฉากริมคลอง ตัวสร้างการ์ดวาดผนังคอนกรีต ท้องคลอง น้ำ และป้ายตัวเลขจากข้อมูลรอบนั้น เมื่อระดับน้ำสูงกว่าตลิ่ง ส่วนที่ล้นจะขยายเหนือขอบคลอง ถ้าระดับเท่ากัน การ์ดรวมชื่อไว้ที่เส้นเดียวกัน [ตัวสร้างหน้าตัด LINE](../server/alerts/canal-profile.js)
+- หากไม่มีโดเมน HTTPS ระบบใช้ฉากเรียบที่วาดด้วย Flex เมื่อข้อมูลตลิ่งหรือท้องคลองไม่พอ การ์ดระดับน้ำจะแสดงเฉพาะเส้นที่มีข้อมูล รายงานประจำวันจะใช้ภาพคลื่นเดิมเมื่อมีโดเมน
+- บนเว็บ ฉากหลักเปลี่ยนแสงตามเวลาและแสดงฝนเมื่อมีข้อมูล ส่วนหน้าตัดกับหน้าจำลองน้ำล้นใช้รูปทรงเดียวกัน [หน้าตัดบนเว็บ](../src/components/CanalSection.jsx) ไฟล์ภาพอยู่บนเว็บไซต์เดิมและไม่เพิ่ม Vercel Function
+
 ## ดูกราฟต้นแบบบนเว็บไซต์
 
 เปิดหน้า **คลองบางบัว** (`/water`) แล้วกด **หน้าตัดคลองและฝนใกล้สถานี** ป้ายบนกราฟระบุชื่อและค่าของแต่ละเส้นตามหน่วยอ้างอิง เช่น `ม.รทก.` คือเมตรเทียบระดับน้ำทะเลปานกลาง ใต้กราฟมีข้อมูลฝนสะสม 1 ชั่วโมงจากสถานีใกล้เคียงเมื่อมีผลวัดที่ใช้ได้ ส่วนข้อมูลฝนในรายงาน LINE ประจำวันใช้พยากรณ์ของวันนั้น [หน้าเว็บคลองบางบัว](../src/pages/WaterPage.jsx)
@@ -22,8 +31,8 @@ BimClub ใช้ LINE Flex Message แสดงกราฟหน้าตั�
 | ตัวแปร | วิธีตั้งค่า |
 | --- | --- |
 | `LINE_MESSAGE_FORMAT` | ตั้งเป็น `flex` เพื่อให้การแจ้งเตือนอัตโนมัติและรายงานประจำวันส่งเป็น Flex |
-| `LINE_PUBLIC_BASE_URL` | ใส่ origin HTTPS สาธารณะของ Dashboard เช่น `https://flood.example.org` เพื่อสร้างปุ่มเปิดเว็บและโหลดรูปคลื่นสำหรับรายงาน |
-| `LINE_TEST_IMAGE_URL` | ตัวเลือกให้การ์ดทดสอบใช้ URL ภาพ PNG สาธารณะผ่าน HTTPS ถ้าเว้นว่าง LINE วาดกราฟหน้าตัดจาก Flex JSON |
+| `LINE_PUBLIC_BASE_URL` | ใส่ origin HTTPS สาธารณะของ Dashboard เช่น `https://flood.example.org` เพื่อสร้างปุ่มเปิดเว็บและโหลดภาพคลองกับภาพคลื่นสำรอง |
+| `LINE_TEST_IMAGE_URL` | ตัวเลือกให้การ์ดทดสอบใช้ URL ภาพ PNG สาธารณะผ่าน HTTPS เว้นว่างเพื่อใช้ภาพคลองพร้อมตัวเลขจาก Flex |
 | `LINE_CHANNEL_ACCESS_TOKEN` | ใช้ Channel access token ของ Messaging API ที่เปิดกับ LINE Official Account ของโครงการ |
 | `LINE_TARGET_ID` | ID ผู้ใช้หรือกลุ่มของระบบแจ้งเตือน ใช้เป็นผู้รับทดสอบด้วยเมื่อเว้น `LINE_TEST_TARGET_ID` |
 | `LINE_TEST_TARGET_ID` | ตัวเลือกระบุ ID ผู้ใช้หรือกลุ่มสำหรับการกดส่งทดสอบโดยเฉพาะ |
@@ -42,7 +51,7 @@ ALERTS_ENABLED=false
 ALERT_DRY_RUN=true
 ```
 
-หลัง deploy ให้เปิด `/water` บนโดเมนที่ตั้งไว้เพื่อตรวจปลายทางของปุ่ม กราฟหน้าตัดวาดจาก Flex JSON ได้แม้ยังเว้น `LINE_PUBLIC_BASE_URL` ไว้ หากเปิดใช้ภาพคลื่นของรายงานหรือระบุ `LINE_TEST_IMAGE_URL` ให้ทดสอบว่า URL ภาพเปิดจากอินเทอร์เน็ตได้โดยไม่ต้องล็อกอินและตอบ `200` พร้อม `Content-Type: image/png` หากได้ `text/html` ให้ตรวจไฟล์และการตั้งค่า SPA rewrite [ข้อกำหนดภาพ Flex](https://developers.line.biz/en/reference/messaging-api/nojs/#f-image) · [คู่มือ Vercel](DEPLOY_VERCEL.md)
+หลัง deploy ให้เปิด `/water` และตรวจ `/line/bang-bua.jpg` จากหน้าต่างส่วนตัวบนโดเมนเดียวกัน ภาพต้องเปิดได้โดยไม่ต้องเข้าสู่ระบบและตอบ `200` พร้อม `Content-Type: image/jpeg` สำหรับโลโก้ `/spu-logo.png` และภาพคลื่น `/line/water-wave.png` ให้ตรวจ `image/png` หากได้ `text/html` ให้ตรวจไฟล์และการตั้งค่า SPA rewrite [ข้อกำหนดภาพ Flex](https://developers.line.biz/en/reference/messaging-api/nojs/#f-image) · [คู่มือ Vercel](DEPLOY_VERCEL.md)
 
 ## ดูตัวอย่างโดยไม่ส่งจริง
 
@@ -55,7 +64,7 @@ ALERT_DRY_RUN=true
    ```
 
 4. เมื่อเลือกกรณีเดียวกัน ตัวอย่างและการส่งจริงใช้ JSON ของการ์ดชุดเดียวกัน เปิด **JSON ของ Flex Message** บนหน้าเว็บหรือดู `flexMessage` ใน Postman แล้วคัดลอกเฉพาะ `flexMessage.contents` ไปยัง **Flex Message Simulator** เพื่อดูด้วยตัวเรนเดอร์ของ LINE [LINE Flex Message Simulator](https://developers.line.biz/flex-simulator/)
-5. เมื่อต้องการตรวจโครงสร้างกับ LINE Messaging API ให้ใส่ออบเจ็กต์ `flexMessage` ไว้ในอาร์เรย์ `messages` แล้วส่ง JSON ไปยัง `POST https://api.line.me/v2/bot/message/validate/push` พร้อม Channel access token ของ LINE และ `Content-Type: application/json` คำขอนี้ตรวจโครงสร้างข้อความและตอบ `200` เมื่อผ่าน การโหลดภาพภายนอกและการเปิดหน้าเว็บปลายทางตรวจแยกจากผลตรวจ JSON [Validate push message](https://developers.line.biz/en/reference/messaging-api/nojs/#validate-message-objects-of-a-push-message)
+5. เมื่อต้องการตรวจโครงสร้างกับ LINE Messaging API โดยไม่ส่งถึงผู้ติดตาม ให้ใส่ออบเจ็กต์ `flexMessage` ไว้ในอาร์เรย์ `messages` แล้วส่ง JSON ไปยัง `POST https://api.line.me/v2/bot/message/validate/broadcast` สำหรับ Broadcast หรือ `POST https://api.line.me/v2/bot/message/validate/push` สำหรับ Push พร้อม Channel access token ของ LINE และ `Content-Type: application/json` คำขอนี้ตรวจโครงสร้างข้อความและตอบ `200` เมื่อผ่าน การโหลดภาพภายนอกและการเปิดหน้าเว็บปลายทางตรวจแยกจากผลตรวจ JSON [Validate broadcast message](https://developers.line.biz/en/reference/messaging-api/nojs/#validate-message-objects-of-a-broadcast-message) · [Validate push message](https://developers.line.biz/en/reference/messaging-api/nojs/#validate-message-objects-of-a-push-message)
 
 ชุดทดสอบอัตโนมัติของโครงการใช้ LINE จำลอง รันเฉพาะส่วนที่เกี่ยวข้องด้วยคำสั่งนี้
 
@@ -66,7 +75,7 @@ node --test test/flex-message.test.js test/alert-service.test.js simulation-test
 ## ทดสอบบนมือถือและเปิดใช้งานอัตโนมัติ
 
 1. กด **ส่ง LINE จริง · เฝ้าระวัง** จาก Vite บนเครื่องพัฒนา หรือใช้ Postman สำหรับ API ส่งทดสอบบนเว็บ ระบบใช้ `LINE_TEST_TARGET_ID` หรือ `LINE_TARGET_ID` เมื่อเว้นว่าง ผล `accepted` หมายถึง LINE รับคำขอแล้ว ให้ตรวจการได้รับข้อความในแชตของผู้รับ [คู่มือหน้าทดสอบ LINE](../simulation-test/README.md#ส่งการ์ดทดสอบเข้ามือถือ)
-2. สำหรับประกาศถึงเพื่อนทั้งหมด ให้กด **เปิด LINE Official Account Manager** ในหน้าทดสอบบนเว็บ สำหรับการ์ดแจ้งเตือนอัตโนมัติ ใช้ `LINE_DELIVERY_MODE=broadcast` คู่กับ `LINE_MESSAGE_FORMAT=flex` ใน worker [ตั้งค่า Broadcast](LINE_ALERT_SETUP.md#broadcast-ถึงเพื่อนทั้งหมด)
+2. เมื่อเปิดใช้ระบบ Admin ให้เข้า `/admin` เลือก **ส่ง LINE** แล้วเลือก **ค่าจริงจากสถานี** หรือ **ข้อมูลจำลอง** ตรวจตัวอย่างและผู้รับก่อนยืนยัน การยืนยันจะส่ง Broadcast จริงถึงเพื่อนของบัญชีที่รับข้อความได้ [คู่มือ Admin](ADMIN_SETUP.md) สำหรับการ์ดแจ้งเตือนอัตโนมัติ ใช้ `LINE_DELIVERY_MODE=broadcast` คู่กับ `LINE_MESSAGE_FORMAT=flex` ใน worker [ตั้งค่า Broadcast](LINE_ALERT_SETUP.md#broadcast-ถึงเพื่อนทั้งหมด)
 3. ตั้ง `ALERT_DRY_RUN=true` และเริ่ม Dev Server ใหม่หลังทดสอบเสร็จ สำหรับระบบจริง ให้ทดสอบรอบอัตโนมัติด้วย dry run บน VM ที่มีไฟล์สถานะถาวร แล้วตั้ง `ALERTS_ENABLED=true` และ `ALERT_DRY_RUN=false` เมื่อพร้อมใช้ผู้รับจริง [เปิด worker หรือ HTTP scheduler](LINE_ALERT_SETUP.md#เลือกวิธีเรียกอัตโนมัติ)
 
 ## เส้นทางของข้อความในระบบ

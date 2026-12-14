@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { APP_NAME, MONITORING } from "../../src/config.js";
-import { createLineSender } from "../line.js";
+import { createLineSender, permitsLineDelivery } from "../line.js";
 import { monitoringConfig } from "../services/config.js";
 import { buildLineFlex } from "./flex-message.js";
 import { formatAlertReason, formatAlertTime, formatDailyReport, waterSourceCredit, waterUnit } from "./messages.js";
@@ -214,8 +214,9 @@ export function createAlertService({
   log = (entry) => console.info(JSON.stringify(entry)),
 } = {}) {
   if (env.ALERTS_ENABLED !== "true" || !getWater) return null;
-  const dryRun = env.ALERT_DRY_RUN !== "false";
+  const dryRun = !permitsLineDelivery(env);
   const delivery = env.LINE_DELIVERY_MODE?.trim() || "push";
+  if (!dryRun && delivery === "broadcast" && env.ADMIN_REQUIRE_LOGIN === "true") return null;
   const config = {
     maxWaterAgeMs: monitoringConfig(env).freshWaterSeconds * 1_000,
     cooldownMs: numberSetting(env.ALERT_COOLDOWN_SECONDS, 900, 0, 86_400) * 1_000,

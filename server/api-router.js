@@ -2,6 +2,7 @@ import { createSimulationTestApi } from "../simulation-test/api.js";
 import { POPNIX_RELAY_PATH } from "../src/data-sources.js";
 import { SCENE_RAIN_PATH } from "../src/lib/sceneRain.js";
 import { SIMULATION_API_PATH } from "../src/simulation/model.js";
+import { ADMIN_PATH, createAdminApi } from "./admin/api.js";
 import { createAlertCheckApi } from "./alerts/check-api.js";
 import { createLineAlertApi } from "./line.js";
 import { createMonitoringApi } from "./monitoring-api.js";
@@ -22,6 +23,7 @@ export function createApiRouter({ env = process.env, request, now = Date.now, lo
   const sceneRainApi = createSceneRainApi({ request, now, log });
   const lineApi = createLineAlertApi(env);
   const simulationTestApi = createSimulationTestApi({ env, hosted: !localSimulation });
+  const adminApi = createAdminApi({ env, request, now, getHistory: service.getHistoryResult, getWater: service.getWater });
   const getForecast = env.ALERT_RAIN_FORECAST_ENABLED === "true" ? createRainForecast({ request, now }) : undefined;
   const alertCheckApi = createAlertCheckApi(env, { getWater: service.getWater, getForecast, now });
 
@@ -32,6 +34,7 @@ export function createApiRouter({ env = process.env, request, now = Date.now, lo
     if (path === "/api/alerts/line") return lineApi(incoming, outgoing, next);
     if (path === "/api/alerts/check") return alertCheckApi(incoming, outgoing, next);
     if (path === SIMULATION_API_PATH) return handleOverflowSimulation(incoming, outgoing);
+    if (path === ADMIN_PATH) return adminApi(incoming, outgoing);
     if (path === "/api/simulation-test" || path === "/api/simulation-test/send-line"
       || (localSimulation && path === "/api/simulation-test/broadcast")) return simulationTestApi(incoming, outgoing, next);
     return next();

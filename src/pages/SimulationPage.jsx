@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { FileJson, FlaskConical, RotateCcw, Waves } from "lucide-react";
 import { PageHeading, Panel } from "@/components/Monitoring";
@@ -7,33 +7,34 @@ import {
   BANK_CM, SENSOR_RANGE, SIMULATION_API_PATH, STAGE_PRESETS, STAGE_RANGE,
   parseSimulationCm, scenarioAt, simulationStartStage,
 } from "@/simulation/model";
+import { CanalSection } from "@/components/CanalSection";
 import { SavedCasesPanel } from "@/simulation/SavedCasesPanel";
 
 const signed = (value) => value > 0 ? "+" + value : String(value);
 
 function SimulationCrossSection({ scenario }) {
-  const clipId = useId();
-  const waterY = 94 - scenario.deltaCm * 1.25;
+  const bankY = 170;
+  const waterY = bankY - scenario.deltaCm * 1.6;
+  const bank = `ตลิ่ง ${BANK_CM} ซม.`;
+  const water = `น้ำ ${signed(scenario.deltaCm)} ซม.`;
   return (
     <figure className="scenario-figure">
-      <svg viewBox="0 0 510 222" role="img" aria-label={`ภาพจำลองหน้าตัดคลอง ${scenario.label}`}>
-        <rect x="0" y="0" width="510" height="222" rx="14" fill="#f1f6fa" />
-        <defs>
-          <clipPath id={clipId}>
-            <path d="M0 0H510V94H350L308 181H202L160 94H0Z" />
-          </clipPath>
-        </defs>
-        <path d="M0 94H160L202 181H308L350 94H510V222H0Z" fill="#dbe3e6" />
-        <path d="M0 94H160L202 181H308L350 94H510" fill="none" stroke="#778a96" strokeWidth="2" />
-        <g clipPath={`url(#${clipId})`}>
-          <rect x="0" y={waterY} width="510" height="180" fill="#a6d7f3" />
-          <path d={`M0 ${waterY}H510`} stroke="#146fab" strokeWidth="3" />
+      <svg viewBox="0 0 510 307" role="img" aria-label={`ภาพจำลองหน้าตัดคลอง ${scenario.label} · ${bank} · ${water}`}>
+        <CanalSection left={0} right={510} top={0} bottom={307} bankY={bankY} bedY={278} waterY={waterY} inset={137} />
+        <g transform={`translate(0 ${bankY})`}>
+          <path d="M112 0H373" stroke="#303d31" strokeWidth="5" strokeDasharray="7 4" />
+          <path d="M112 0H373" stroke="#e7f6b4" strokeWidth="2.4" strokeDasharray="7 4" />
+          <rect x="9" y="-17" width="116" height="34" rx="7" fill="#234c3c" stroke="#e7f6b4" />
+          <text x="67" y="0" dy=".32em" fontSize="18" textAnchor="middle" fontWeight="700" fill="#fff">{bank}</text>
         </g>
-        <path d="M151 94H359" stroke="#415d71" strokeDasharray="5 4" />
-        <circle cx="160" cy="94" r="4" fill="#415d71" />
-        <circle cx="350" cy="94" r="4" fill="#415d71" />
+        <g transform={`translate(0 ${waterY})`}>
+          <path d="M137 0H390" stroke="#094d67" strokeWidth="6" />
+          <path d="M137 0H390" stroke="#8df3ff" strokeWidth="2.8" />
+          <rect x="385" y="-17" width="116" height="34" rx="7" fill="#083d57" stroke="#8df3ff" />
+          <text x="443" y="0" dy=".32em" fontSize="18" textAnchor="middle" fontWeight="700" fill="#fff">{water}</text>
+        </g>
       </svg>
-      <figcaption><span><i style={{ "--legend-color": "#146fab" }} /> ผิวน้ำสมมติ</span><span><i style={{ "--legend-color": "#415d71" }} /> ขอบคลองสมมติ {BANK_CM} ซม.</span></figcaption>
+      <figcaption>ระดับน้ำจำลองเทียบกับขอบคลองที่กำหนดไว้ {BANK_CM} ซม.</figcaption>
     </figure>
   );
 }

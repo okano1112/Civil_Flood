@@ -14,6 +14,7 @@
     }
   },
   "rewrites": [
+    { "source": "/api/admin", "destination": "/api/simulation-test?__admin_route=1" },
     { "source": "/api/dashboard", "destination": "/api/monitoring?__monitoring_path=/api/dashboard" },
     { "source": "/api/rainfall/latest", "destination": "/api/monitoring?__monitoring_path=/api/rainfall/latest" },
     { "source": "/api/river/latest", "destination": "/api/monitoring?__monitoring_path=/api/river/latest" },

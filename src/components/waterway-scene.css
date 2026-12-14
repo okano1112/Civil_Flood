@@ -135,3 +135,25 @@
   .waterway-drawing[data-moving="true"] .waterway-surface { transition: none; }
   .waterway-controls .waterway-motion-control { display: none; }
 }
+
+.waterway-drawing[data-canal="true"] {
+  --water-top: #226976;
+  --water-front: #3c8591;
+  --water-middle: #174462;
+  --wall-top: #647780;
+  --pavement: #899796;
+  --tree: #163f3b;
+}
+.waterway-drawing[data-canal="true"][data-day="true"] {
+  --water-top: #3fa6a4;
+  --water-front: #8fd9cf;
+  --water-middle: #226f81;
+  --wall-top: #c1b9a1;
+  --pavement: #eadcc3;
+  --tree: #375f34;
+}
+.waterway-drawing[data-canal="true"] .waterway-glints { stroke-opacity: .44; }
+.canal-levels { font-size: 26px; font-variant-numeric: tabular-nums; font-weight: 680; }
+@media (max-width: 42rem) {
+  .canal-levels { font-size: 33px; }
+}

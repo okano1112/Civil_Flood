@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>BimClub · ตัวอย่างจอเฝ้าระวังน้ำท่วม</title>
+  <style>
+    :root {
+      font-family: "Noto Sans Thai", "Leelawadee UI", system-ui, sans-serif;
+      color: #192633;
+      background: #edf1f3;
+      --brand: #a3131a;
+      --muted: #4e626f;
+      --border: #d7e0e4;
+      --blue: #155a85;
+      --blue-soft: #d8edf9;
+      --warning: #805207;
+      --critical: #a1193a;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; padding: 16px; }
+    a { color: inherit; }
+    :focus-visible { outline: 3px solid #085885; outline-offset: 3px; }
+    .console {
+      max-width: 1060px;
+      margin-inline: auto;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 16px;
+      min-height: 57px;
+      padding: 8px 14px;
+    }
+    .bar > div { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 12px; }
+    .brand { color: var(--brand); font-size: 1.12rem; font-weight: 800; }
+    .bar h1 { margin: 0; font-size: 1rem; font-weight: 670; }
+    .demo { color: #6d4507; background: #fff2d7; border: 1px solid #f1d7a3; border-radius: 6px; padding: 3px 8px; font-size: .875rem; font-weight: 700; }
+    .screen {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(198px, 27%, 235px);
+      gap: 12px;
+      padding: 0 12px;
+    }
+    .frame {
+      display: grid;
+      align-items: center;
+      min-width: 0;
+      background: #eef3f6;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .plane { position: relative; width: 100%; aspect-ratio: 1024 / 600; }
+    .camera { display: block; width: 100%; height: auto; }
+    .viewport { overflow: hidden; }
+    .viewport .camera {
+      transform: translate(var(--pan-x, 0%), var(--pan-y, 0%)) scale(var(--zoom, 1));
+      transform-origin: 0 0;
+    }
+    .screen.reveal .viewport { animation: approach .28s ease-out both; }
+    @keyframes approach {
+      from { opacity: .64; transform: scale(1.06); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @media (prefers-reduced-motion: reduce) { .screen.reveal .viewport { animation: none; } }
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #f8fafb;
+    }
+    .sidebar h2 { margin: 0; font-size: 1.16rem; line-height: 1.4; }
+    .sidebar h2:focus { outline: none; }
+    .sidebar p { margin: 0; }
+    .hint { color: var(--muted); font-size: .875rem; line-height: 1.5; }
+    .sidebar [data-building-source] { align-self: flex-start; font-size: .875rem; color: var(--blue); }
+    .view-controls { display: flex; flex-wrap: wrap; gap: 5px; }
+    .view-controls > button { flex: 1 1 auto; }
+    .view-controls [aria-pressed="true"] { background: #e6f2f9; border-color: #12658c; color: #163d57; }
+    .choice { display: grid; gap: 3px; font-size: .875rem; font-weight: 690; }
+    .choice select {
+      min-width: 0;
+      width: 100%;
+      min-height: 44px;
+      padding: 4px 6px;
+      border: 1px solid #a2b4be;
+      border-radius: 8px;
+      color: #192633;
+      background: #fff;
+      font: inherit;
+    }
+    .reading, .readings { margin: 0; padding: 9px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    dt { color: var(--muted); font-size: .875rem; }
+    dd { margin: 0; font-variant-numeric: tabular-nums; }
+    .reading dd { color: var(--blue); font-size: 1.65rem; font-weight: 760; line-height: 1.4; }
+    .readings > div { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; }
+    .readings > div + div { margin-top: 4px; }
+    .readings dd { flex: none; font-size: .875rem; font-weight: 700; }
+    .status { color: var(--warning); font-size: .875rem; font-weight: 720; }
+    .tap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 6px 11px;
+      border: 1px solid #a2b4be;
+      border-radius: 8px;
+      background: #fff;
+      color: #16344a;
+      text-align: center;
+      text-decoration: none;
+      font-family: inherit;
+      font-size: .875rem;
+      font-weight: 700;
+      line-height: 1.25;
+      cursor: pointer;
+    }
+    .tap:hover { border-color: var(--blue); background: #f0f7fb; }
+    .tap.primary { background: #163d57; border-color: #163d57; color: #fff; }
+    .tap.primary:hover { background: #0b304b; }
+    .sidebar .primary { margin-top: auto; }
+    .markers { position: absolute; inset: 0; pointer-events: none; }
+    .marker {
+      position: absolute;
+      z-index: 1;
+      top: var(--y);
+      left: var(--x);
+      display: grid;
+      place-items: center;
+      inline-size: 44px;
+      block-size: 44px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      text-decoration: none;
+      pointer-events: auto;
+    }
+    .marker span {
+      display: grid;
+      place-items: center;
+      min-inline-size: 29px;
+      block-size: 29px;
+      padding-inline: 4px;
+      border: 1px solid #24495e;
+      border-radius: 50%;
+      color: #16344a;
+      background: #fff;
+      box-shadow: 0 2px 5px #172e3b26;
+      font-size: .875rem;
+      font-weight: 750;
+    }
+    .marker:hover span, .marker:focus-visible span { background: #163d57; color: white; }
+    .leader {
+      position: absolute;
+      top: var(--y);
+      left: var(--x);
+      inline-size: var(--length);
+      border-top: 2px solid #24495e;
+      transform: rotate(var(--angle));
+      transform-origin: 0 50%;
+    }
+    .scene-note {
+      position: absolute;
+      inset: auto 6px 6px;
+      width: max-content;
+      max-width: calc(100% - 12px);
+      margin: 0;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: #173647;
+      color: #fff;
+      font-size: .8125rem;
+    }
+    .empty-view { padding: 28px; text-align: center; color: var(--muted); }
+    .empty-view strong { color: #192633; }
+    .nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 12px; }
+    .nav .legend { margin-inline-start: auto; color: var(--muted); font-size: .875rem; }
+    .nav [aria-current="step"] { color: #192633; font-weight: 750; }
+    .section-chart { align-content: center; min-height: 260px; padding: 12px; background: #f2f7fa; }
+    .chart {
+      position: relative;
+      width: 100%;
+      height: 225px;
+      overflow: hidden;
+      border-radius: 8px;
+      background: #eaf4f9;
+    }
+    .chart-shape { position: absolute; inset: 0; }
+    .banks {
+      background: #aeb8a3;
+      clip-path: polygon(0 28%, 18% 28%, 35% 84%, 65% 84%, 82% 28%, 100% 28%, 100% 100%, 0 100%);
+    }
+    .water {
+      background: linear-gradient(to bottom, transparent var(--current-y), #71b2d9 var(--current-y));
+      clip-path: polygon(18% 28%, 82% 28%, 65% 84%, 35% 84%);
+    }
+    .limit { position: absolute; top: var(--y); width: 100%; margin: 0; border-top: 2px dashed var(--line); }
+    .limit.current { border-top-style: solid; }
+    .limit span {
+      position: absolute;
+      top: 0;
+      inset-inline-start: 4px;
+      transform: translateY(-50%);
+      padding: 1px 6px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: #fff;
+      color: var(--line);
+      font-size: .875rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .limit.critical { --line: var(--critical); }
+    .limit.warning { --line: var(--warning); }
+    .limit.current { --line: var(--blue); }
+    .limit.current span { inset-inline: auto 4px; }
+    @media (max-width: 860px) { body { padding: 8px; } }
+    @media (max-width: 639px) {
+      .screen { grid-template-columns: 1fr; }
+      .nav .legend { flex-basis: 100%; margin-inline: 0; }
+      .tap { min-height: 44px; }
+      .section-chart { min-height: 240px; }
+      .chart { height: 200px; }
+    }
+    @media (max-width: 374px) { .limit span { font-size: .78rem; } }
+  </style>
+  <link rel="stylesheet" href="flood-sensor.css">
+</head>
+<body>
+  <div class="console">
+    <header class="bar">
+      <div>
+        <span class="brand">BimClub</span>
+        <h1 data-app-title>เฝ้าระวังน้ำท่วม · ศรีปทุม บางเขน</h1>
+      </div>
+      <span class="demo" data-demo-badge>ข้อมูลจำลอง</span>
+    </header>
+
+    <main>
+      <section class="screen" data-scene="campus" aria-labelledby="heading-campus">
+        <div class="frame">
+          <div class="plane" id="campus-map">
+            <img class="camera" data-overview-image src="spu-campus-topdown-1024x600.png" width="1024" height="600" alt="ผังมุมบนของมหาวิทยาลัยศรีปทุม บางเขน">
+            <div class="markers" data-markers></div>
+            <div class="map-info" data-map-info></div>
+          </div>
+        </div>
+        <aside class="sidebar">
+          <h2 id="heading-campus" tabindex="-1">แตะอาคารเพื่อส่งค่า</h2>
+          <div class="view-controls" role="group" aria-label="มุมมองผังมหาวิทยาลัย">
+            <button type="button" class="tap" data-map-mode="topdown" aria-controls="campus-map" aria-pressed="true">มุมบน</button>
+            <button type="button" class="tap" data-map-mode="angled" aria-controls="campus-map" aria-pressed="false">มุมเฉียง</button>
+          </div>
+          <label class="choice">เลือกอาคาร 1–12
+            <select data-building-select><option value="">เลือกจากรายชื่ออาคาร</option></select>
+          </label>
+          <dl class="reading"><dt>ระดับน้ำคลองบางบัว</dt><dd data-value="current"></dd></dl>
+          <p class="status" data-status></p>
+          <a class="tap primary" href="#canal">เปิดหน้าตัดคลอง <span aria-hidden="true">→</span></a>
+        </aside>
+      </section>
+
+      <section class="screen" data-scene="building" aria-labelledby="heading-building" hidden>
+        <div class="frame">
+          <div class="plane viewport" id="building-image" data-building-view>
+            <img class="camera" data-detail-image width="1024" height="600" alt="">
+            <div class="flood-layer" data-building-water hidden>
+              <div class="surface"></div>
+              <div class="depth-gauge" aria-hidden="true">
+                <div class="column"></div>
+                <span>100</span><span>75</span><span>50</span><span>25</span><span>0</span>
+              </div>
+              <div class="depth" aria-live="polite">
+                <span data-depth-title></span>
+                <strong data-depth-value></strong>
+                <span data-depth-status></span>
+              </div>
+            </div>
+            <p class="scene-note" data-detail-caption></p>
+          </div>
+          <div class="empty-view" data-empty-view hidden>
+            <strong data-empty-title></strong>
+            <p>ดูชื่อและรายละเอียดของอาคารจากแหล่งข้อมูลที่ระบุได้จากแผงด้านข้าง</p>
+          </div>
+        </div>
+        <aside class="sidebar">
+          <h2 id="heading-building" tabindex="-1"></h2>
+          <div class="view-controls" data-detail-controls role="group" aria-label="ภาพของอาคารที่เลือก">
+            <button type="button" class="tap" data-detail-mode="detail" aria-controls="building-image" aria-pressed="false">ภาพใกล้</button>
+            <button type="button" class="tap" data-detail-mode="topdown" aria-controls="building-image" aria-pressed="false">ผังมุมบน</button>
+            <button type="button" class="tap" data-detail-mode="angled" aria-controls="building-image" aria-pressed="false">มุมเฉียง</button>
+          </div>
+          <label class="choice" data-main-campus-action>เลือกอาคาร 1–12
+            <select data-building-select><option value="">เลือกจากรายชื่ออาคาร</option></select>
+          </label>
+          <div data-controls="building"></div>
+          <details class="building-info">
+            <summary>ข้อมูลอาคาร</summary>
+            <p class="hint" data-description></p>
+            <a data-building-source target="_blank" rel="noopener noreferrer" hidden>ข้อมูลจากมหาวิทยาลัย ↗</a>
+          </details>
+          <a class="tap primary" href="#canal" data-main-campus-action>เปิดหน้าตัดคลอง <span aria-hidden="true">→</span></a>
+          <a class="tap primary" href="#campus" data-offsite-action hidden>กลับผังมหาวิทยาลัยหลัก</a>
+        </aside>
+      </section>
+
+      <section class="screen" data-scene="canal" aria-labelledby="heading-canal" hidden>
+        <div class="frame section-chart">
+          <div class="chart" aria-hidden="true">
+            <div class="chart-shape banks"></div>
+            <div class="chart-shape water"></div>
+            <div class="limit critical" data-line="critical"><span>วิกฤต <b data-value="critical"></b></span></div>
+            <div class="limit current" data-line="current"><span>น้ำปัจจุบัน <b data-value="current"></b></span></div>
+            <div class="limit warning" data-line="warning"><span>เฝ้าระวัง <b data-value="warning"></b></span></div>
+          </div>
+        </div>
+        <aside class="sidebar">
+          <h2 id="heading-canal" tabindex="-1">หน้าตัดคลองบางบัว</h2>
+          <div data-controls="canal"></div>
+          <dl class="readings">
+            <div><dt>น้ำปัจจุบัน</dt><dd data-value="current"></dd></div>
+            <div><dt>ระดับเฝ้าระวัง</dt><dd data-value="warning"></dd></div>
+            <div><dt>ระดับวิกฤต</dt><dd data-value="critical"></dd></div>
+          </dl>
+          <p class="status" data-status></p>
+          <a class="tap primary" href="#campus">กลับภาพรวม</a>
+        </aside>
+      </section>
+    </main>
+
+    <nav class="nav" aria-label="นำทางในตัวอย่าง">
+      <a class="tap" href="#campus" data-back hidden><span aria-hidden="true">←</span> ย้อนหน้า</a>
+      <a class="tap" href="#campus">หน้าแรก</a>
+      <a class="tap" href="#building-dspace" data-dspace-link>SPU Dspace · พื้นที่แยก</a>
+      <ol class="legend" data-main-legend style="display: flex; list-style: none; padding: 0; gap: 7px; margin-block: 0">
+        <li data-step="campus" aria-current="step">ภาพรวม</li>
+        <li aria-hidden="true">/</li>
+        <li data-step="building">อาคาร 1–12</li>
+        <li aria-hidden="true">/</li>
+        <li data-step="canal">หน้าตัดคลอง</li>
+      </ol>
+    </nav>
+  </div>
+
+  <template id="sensor-entry">
+    <form class="sensor-entry">
+      <label class="sensor-label"><span data-prompt></span>
+        <input name="cm" type="number" inputmode="numeric" required min="0" step="1">
+      </label>
+      <button type="submit" class="tap primary">ส่งค่า</button>
+      <input name="slider" type="range" min="0" step="1">
+      <div class="samples"></div>
+      <output role="status"></output>
+    </form>
+  </template>
+  <script src="spu-buildings.js"></script>
+  <script src="flood-sensor.js"></script>
+  <script>
+    const mapViews = {
+      topdown: { src: 'spu-campus-topdown-1024x600.png', name: 'ผังมุมบน' },
+      angled: { src: 'spu-campus-1024x600.png', name: 'ผังมุมเฉียง' },
+    };
+    const buildings = new Map((window.spuBuildings ?? []).map(building => [building.id, building]));
+    const sections = new Map(Array.from(document.querySelectorAll('[data-scene]'), section => [section.dataset.scene, section]));
+    const steps = document.querySelectorAll('[data-step]');
+    const backLink = document.querySelector('[data-back]');
+    const buildingSelects = document.querySelectorAll('[data-building-select]');
+    const overviewImage = document.querySelector('[data-overview-image]');
+    const markerLayer = document.querySelector('[data-markers]');
+    const mapButtons = document.querySelectorAll('[data-map-mode]');
+    const detailButtons = document.querySelectorAll('[data-detail-mode]');
+    const detailViewport = document.querySelector('[data-building-view]');
+    const detailImage = document.querySelector('[data-detail-image]');
+    const detailCaption = document.querySelector('[data-detail-caption]');
+    const emptyView = document.querySelector('[data-empty-view]');
+    const emptyTitle = document.querySelector('[data-empty-title]');
+    const sourceLink = document.querySelector('[data-building-source]');
+    const buildingHeading = document.getElementById('heading-building');
+    const buildingDescription = document.querySelector('[data-description]');
+    const appTitle = document.querySelector('[data-app-title]');
+    const demoBadge = document.querySelector('[data-demo-badge]');
+    const dspaceLink = document.querySelector('[data-dspace-link]');
+    const mainCampusActions = document.querySelectorAll('[data-main-campus-action], [data-main-legend]');
+    const offsiteAction = document.querySelector('[data-offsite-action]');
+    let activeRoute = 'campus';
+    let canalBack = 'campus';
+    let mapMode = 'angled';
+    let selectedBuilding = null;
+
+    const buildingName = building => building.name || building.label;
+    const buildingRoute = building => `building-${building.id}`;
+    const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+    for (const select of buildingSelects) {
+      for (const building of buildings.values()) {
+        if (building.offCampus) continue;
+        const label = building.label === buildingName(building) ? building.label : `${building.label} · ${buildingName(building)}`;
+        select.add(new Option(label, building.id));
+      }
+      select.addEventListener('change', () => {
+        const building = buildings.get(select.value);
+        location.hash = building ? buildingRoute(building) : 'campus';
+      });
+    }
+
+    function drawMarkers() {
+      const width = markerLayer.clientWidth;
+      const height = markerLayer.clientHeight;
+      if (!width || !height) return;
+
+      const halfTarget = 22;
+      const spacing = 46;
+      const positions = [];
+      for (let x = halfTarget; x <= width - halfTarget; x += spacing) {
+        for (let y = halfTarget; y <= height - halfTarget; y += spacing) positions.push({ x, y });
+      }
+      const placed = [];
+      const markers = document.createDocumentFragment();
+      for (const building of buildings.values()) {
+        const point = building[mapMode];
+        if (building.offCampus || !point) continue;
+        const anchor = { x: point.x / 100 * width, y: point.y / 100 * height };
+        // A compact grid keeps every target available even where several roofs overlap.
+        const candidates = [...positions];
+        if (width >= 450) {
+          candidates.push({
+            x: clamp(anchor.x, halfTarget, width - halfTarget),
+            y: clamp(anchor.y, halfTarget, height - halfTarget),
+          });
+        }
+        const distanceToPoint = point => Math.hypot(point.x - anchor.x, point.y - anchor.y);
+        candidates.sort((a, b) => distanceToPoint(a) - distanceToPoint(b));
+        const center = candidates.find(candidate => placed.every(used =>
+          Math.abs(used.x - candidate.x) >= spacing || Math.abs(used.y - candidate.y) >= spacing));
+        if (!center) continue;
+
+        placed.push(center);
+        const dx = center.x - anchor.x;
+        const dy = center.y - anchor.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 15) {
+          const leader = document.createElement('span');
+          leader.className = 'leader';
+          leader.setAttribute('aria-hidden', 'true');
+          leader.style.setProperty('--x', `${anchor.x}px`);
+          leader.style.setProperty('--y', `${anchor.y}px`);
+          leader.style.setProperty('--length', `${distance}px`);
+          leader.style.setProperty('--angle', `${Math.atan2(dy, dx)}rad`);
+          markers.append(leader);
+        }
+
+        const link = document.createElement('a');
+        link.className = 'marker';
+        link.dataset.point = building.id;
+        link.href = `#${buildingRoute(building)}`;
+        link.title = buildingName(building);
+        link.setAttribute('aria-label', `เปิด${building.label}`);
+        link.style.setProperty('--x', `${center.x}px`);
+        link.style.setProperty('--y', `${center.y}px`);
+        const badge = document.createElement('span');
+        badge.textContent = /^\d+$/.test(building.id) ? building.id : building.label.split(' ').at(-1);
+        link.append(badge);
+        markers.append(link);
+      }
+      markerLayer.replaceChildren(markers);
+      window.floodSensor.paintMap();
+    }
+
+    function updateOverview(mode) {
+      mapMode = mode;
+      overviewImage.src = mapViews[mode].src;
+      overviewImage.alt = `${mapViews[mode].name}ของมหาวิทยาลัยศรีปทุม บางเขน`;
+      for (const button of mapButtons) button.setAttribute('aria-pressed', String(button.dataset.mapMode === mode));
+      drawMarkers();
+    }
+
+    for (const button of mapButtons) {
+      button.addEventListener('click', () => updateOverview(button.dataset.mapMode));
+    }
+    new ResizeObserver(drawMarkers).observe(markerLayer);
+
+    function renderBuildingView(mode) {
+      const building = selectedBuilding;
+      if (!building) return;
+
+      const point = building[mode];
+      const dedicated = mode === 'detail' && building.detailedImage;
+      const available = Boolean(dedicated || point);
+      detailViewport.hidden = !available;
+      emptyView.hidden = available;
+      if (!available) return;
+
+      const zoom = point ? clamp(point.zoom ?? 2.7, 1, 5) : 1;
+      const panX = point ? clamp(50 - point.x * zoom, 100 - 100 * zoom, 0) : 0;
+      const panY = point ? clamp(50 - point.y * zoom, 100 - 100 * zoom, 0) : 0;
+      detailImage.src = dedicated || mapViews[mode].src;
+      detailViewport.dataset.mode = mode;
+      detailImage.alt = dedicated ? `ภาพประกอบ${buildingName(building)}` : `${mapViews[mode].name}ซูม${buildingName(building)}`;
+      detailCaption.textContent = building.offCampus ? 'พื้นที่แยก · ใกล้ BTS กรมทหารราบที่ 11' : dedicated ? 'ภาพประกอบจำลอง' : `${mapViews[mode].name}ซูมเฉพาะอาคาร`;
+      detailViewport.style.setProperty('--zoom', zoom);
+      detailViewport.style.setProperty('--pan-x', `${panX}%`);
+      detailViewport.style.setProperty('--pan-y', `${panY}%`);
+      for (const button of detailButtons) button.setAttribute('aria-pressed', String(button.dataset.detailMode === mode));
+    }
+
+    for (const button of detailButtons) {
+      button.addEventListener('click', () => renderBuildingView(button.dataset.detailMode));
+    }
+
+    function openBuilding(building) {
+      if (selectedBuilding === building) return;
+      selectedBuilding = building;
+      buildingHeading.textContent = buildingName(building);
+      buildingDescription.textContent = building.description ?? '';
+      document.querySelector('.building-info').open = Boolean(building.offCampus);
+      document.querySelector('[data-step="building"]').textContent = building.label;
+      sourceLink.hidden = !/^https?:\/\//i.test(building.officialUrl ?? '');
+      if (!sourceLink.hidden) sourceLink.href = building.officialUrl;
+      emptyTitle.textContent = building.offCampus ? 'อาคารอยู่นอกผังหลัก' : building.historical ? 'อาคารในข้อมูลอ้างอิง' : 'ภาพอาคารอยู่ในแหล่งข้อมูลมหาวิทยาลัย';
+
+      const availableModes = Object.keys(mapViews).filter(mode => building[mode]);
+      if (building.detailedImage) availableModes.unshift('detail');
+      for (const button of detailButtons) button.hidden = !availableModes.includes(button.dataset.detailMode);
+      document.querySelector('[data-detail-controls]').hidden = availableModes.length < 2;
+
+      const preferredMode = building.detailedImage ? 'detail' : mapMode;
+      const nextMode = availableModes.includes(preferredMode) ? preferredMode : availableModes[0];
+      renderBuildingView(nextMode);
+    }
+
+    function showScene(shouldFocus = false) {
+      const requested = location.hash.slice(1);
+      const buildingId = requested === 'building' ? '11' : requested.startsWith('building-') ? requested.slice(9) : null;
+      const building = buildings.get(buildingId);
+      const next = building ? 'building' : requested === 'canal' ? 'canal' : 'campus';
+      const nextRoute = building ? buildingRoute(building) : next;
+      const offCampus = Boolean(building?.offCampus);
+      if (next === 'canal' && activeRoute !== 'canal') canalBack = activeRoute;
+      if (building) {
+        openBuilding(building);
+      } else if (next === 'campus') {
+        selectedBuilding = null;
+        document.querySelector('[data-step="building"]').textContent = 'อาคาร 1–12';
+      }
+      for (const select of buildingSelects) select.value = offCampus ? '' : building?.id ?? '';
+      for (const action of mainCampusActions) action.hidden = offCampus;
+      appTitle.textContent = offCampus ? 'SPU Dspace · ใกล้ BTS กรมทหารราบที่ 11' : 'เฝ้าระวังน้ำท่วม · ศรีปทุม บางเขน';
+      demoBadge.hidden = offCampus;
+      offsiteAction.hidden = !offCampus;
+      dspaceLink.hidden = offCampus || !buildings.has('dspace');
+      for (const [name, section] of sections) {
+        section.hidden = name !== next;
+        section.classList.toggle('reveal', shouldFocus && name === next);
+      }
+      for (const step of steps) {
+        if (step.dataset.step === next) step.setAttribute('aria-current', 'step');
+        else step.removeAttribute('aria-current');
+      }
+      backLink.hidden = next === 'campus';
+      backLink.href = next === 'canal' ? `#${canalBack}` : '#campus';
+      activeRoute = nextRoute;
+      window.floodSensor.show(next, building);
+      if (shouldFocus) sections.get(next).querySelector('h2').focus({ preventScroll: true });
+    }
+
+    addEventListener('hashchange', () => showScene(true));
+    updateOverview(mapMode);
+    showScene();
+  </script>
+</body>
+</html>

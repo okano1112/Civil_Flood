@@ -63,7 +63,53 @@ test("Flex level cards have an inline canal section without hosting and only add
   }
 });
 
-test("the live Flex daily report still uses an animated PNG within LINE image bounds", async () => {
+test("the canal panorama uses the dashboard origin and needs a valid bank and bed", async () => {
+  const publicBaseUrl = "https://flood.example.org/ignored/path";
+  const alertContext = { bankLevel: 0.8, bedLevel: -1.6 };
+  const sceneOf = ({ contents }) => contents.hero.contents.find((node) => node.contents?.[0]?.type === "image");
+  const card = buildLineFlex({ ...alert, publicBaseUrl, alertContext });
+  const [image, sign] = sceneOf(card).contents;
+  assert.equal(sign.position, "absolute");
+  assert.equal(sign.contents[0].url, "https://flood.example.org/spu-logo.png");
+  assert.equal(sign.contents[0].aspectMode, "fit");
+  const logo = await readFile(new URL("../public/spu-logo.png", import.meta.url));
+  const [w, h] = sign.contents[0].aspectRatio.split(":").map(Number);
+  assert.equal(logo.readUInt32BE(16) * h, logo.readUInt32BE(20) * w);
+  assert.equal(image.url, "https://flood.example.org/line/bang-bua.jpg");
+  assert.equal(image.aspectRatio, "3:1");
+  const jpg = await readFile(new URL(`../public${new URL(image.url).pathname}`, import.meta.url));
+  assert.equal(jpg.subarray(0, 3).toString("hex"), "ffd8ff");
+  assert.ok(jpg.length < 1_000_000);
+  assert.deepEqual(sceneOf(buildLineFlex({ ...report, publicBaseUrl, alertContext })), sceneOf(card));
+  for (const invalid of [undefined, "http://flood.example.org", "https://name:pass@flood.example.org"]) {
+    const offline = buildLineFlex({ ...alert, publicBaseUrl: invalid, alertContext });
+    assert.equal(sceneOf(offline), undefined);
+    assert.deepEqual(cardText(offline.contents.hero), cardText(card.contents.hero));
+  }
+  for (const bedLevel of [null, 0.8, 1]) {
+    const partial = buildLineFlex({ ...alert, publicBaseUrl, alertContext: { ...alertContext, bedLevel } });
+    assert.equal(sceneOf(partial), undefined);
+    assert.ok(cardText(partial.contents.hero).includes("ระดับน้ำ"));
+  }
+});
+
+test("water moves past the bank while equal heights share a label and the bed remains fixed", () => {
+  const alertContext = { bankLevel: 0.8, bedLevel: -1.6 };
+  const heights = [0.17, 0.8, 1.15].map((waterLevel) => {
+    const { contents } = buildLineFlex({ ...alert, alertContext, waterLevel, publicBaseUrl: "https://flood.example.org" });
+    const { hero } = contents;
+    const names = cardText(hero);
+    assert.ok(names.includes(waterLevel === 0.8 ? "ระดับน้ำ · ตลิ่ง · เฝ้าระวัง" : "ตลิ่ง · เฝ้าระวัง"));
+    const surface = hero.contents.find((part) => part.offsetStart === "0%" && part.backgroundColor === "#85F4FF");
+    const bed = hero.contents.find((part) => part.offsetStart === "0%" && part.backgroundColor === "#DAD9C8");
+    assert.ok(Buffer.byteLength(JSON.stringify(contents)) < 30_000);
+    return { water: parseInt(surface.offsetBottom, 10), bed: bed.offsetBottom };
+  });
+  assert.ok(heights[0].water < heights[1].water && heights[1].water < heights[2].water);
+  assert.equal(new Set(heights.map(({ bed }) => bed)).size, 1);
+});
+
+test("a daily report without a full cross section falls back to the animated PNG within LINE image bounds", async () => {
   const card = buildLineFlex({ ...report, publicBaseUrl: "https://flood.example.org" });
   const { url, aspectRatio } = card.contents.hero;
   const png = await readFile(new URL(`../public${new URL(url).pathname}`, import.meta.url));

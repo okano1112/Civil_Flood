@@ -157,33 +157,13 @@ main:focus { outline: none; }
 .small-text, .muted { color: var(--muted); font-size: 0.84rem; line-height: 1.5; }
 .overview-detail-link, .station-details > .text-link { margin-top: 0.95rem; }
 .water-figure { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(13.5rem, 1fr); gap: 0.8rem 1.2rem; align-items: start; }
-.water-profile, .scenario-figure svg { width: 100%; display: block; }
+.water-profile, .scenario-figure > svg { width: 100%; display: block; }
 .water-profile {
-  --sky-top: #1b4654;
-  --sky-lower: #37737d;
-  --sky-light: #b0e1d5;
-  --sky-cloud: #b7ded7;
-  --sky-horizon: #6a9c9a;
   background: #132f42;
   border: 1px solid #274759;
   border-radius: 0.85rem;
   box-shadow: 0 6px 18px #1635481a;
 }
-.water-profile[data-weather="wet"] {
-  --sky-top: #243a53;
-  --sky-lower: #436679;
-  --sky-light: #90b2c3;
-  --sky-cloud: #a9c0ce;
-  --sky-horizon: #779baf;
-}
-.water-sky-top { stop-color: var(--sky-top); }
-.water-sky-lower { stop-color: var(--sky-lower); }
-.water-sky-light { fill: var(--sky-light); opacity: 0.09; }
-.water-sky-cloud { fill: var(--sky-cloud); opacity: 0.17; }
-.water-sky-horizon { fill: var(--sky-horizon); opacity: 0.22; }
-.water-profile[data-weather="wet"] .water-sky-cloud { opacity: 0.33; }
-.water-profile[data-weather="wet"] .water-sky-light { opacity: 0.04; }
-.water-bank-plants { fill: #8bbca8; opacity: 0.82; }
 .water-axis-unit, .water-axis-tick { fill: #c8dce6; font-size: 15px; font-variant-numeric: tabular-nums; }
 .water-axis-unit { font-weight: 680; }
 .water-level-labels text { font-size: 20px; font-weight: 650; }
@@ -195,7 +175,6 @@ main:focus { outline: none; }
 .water-ripple { fill: none; stroke-width: 2.1; animation: water-ripple 6s linear infinite paused; }
 .water-ripple-front { stroke: #d4f9fc; stroke-opacity: 0.84; }
 .water-ripple-back { stroke: #a0e6f4; stroke-opacity: 0.45; animation-duration: 10s; animation-direction: reverse; }
-.water-ripple-soft { stroke: #87d6ea; stroke-opacity: 0.26; animation-duration: 13s; }
 .water-glints { fill: none; stroke: #b3f1f6; stroke-width: 1.7; stroke-linecap: round; opacity: 0.35; animation: water-shimmer 5.8s ease-in-out infinite alternate paused; }
 .water-profile[data-water-motion="true"] :is(.water-ripple, .water-glints) { animation-play-state: running; }
 @keyframes water-ripple { to { transform: translateX(-72px); } }
@@ -259,7 +238,7 @@ i[style] { display: inline-block; background: var(--legend-color); width: 0.52re
 .simulation-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr); }
 .simulation-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-bottom: 0.85rem; }
 .simulation-status > span:last-child { font-size: 0.9rem; }
-.scenario-figure svg { border-radius: 0.8rem; }
+.scenario-figure > svg { border-radius: 0.8rem; }
 .simulation-campus-depth { display: flex; align-items: center; gap: 0.8rem; border-top: 1px solid var(--border); padding-top: 0.75rem; margin-top: 0.75rem; }
 .simulation-campus-depth h3 { font-size: 0.93rem; font-weight: 700; }
 .simulation-depth-gauge { position: relative; overflow: hidden; width: 1.9rem; height: 3.5rem; flex: none; border: 1px solid #146fab; border-radius: 0.4rem; background: #f1f6fa; }

@@ -146,3 +146,13 @@ test("manual API fails closed when live sending is not explicitly enabled", asyn
     assert.deepEqual((await call(api)).payload, { status: "dry-run" });
   }
 });
+
+test("Admin-only broadcast cannot be bypassed by the older text endpoint, preview deployments stay dry", async () => {
+  const config = { ...env, LINE_DELIVERY_MODE: "broadcast", ADMIN_REQUIRE_LOGIN: "true" };
+  let sent = false;
+  const requestLine = async () => { sent = true; return new Response(); };
+  assert.equal((await call(createLineAlertApi(config, { requestLine }))).status, 403);
+  const preview = createLineAlertApi({ ...env, VERCEL_ENV: "preview" }, { requestLine });
+  assert.equal((await call(preview)).payload.status, "dry-run");
+  assert.equal(sent, false);
+});

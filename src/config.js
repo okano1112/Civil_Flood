@@ -2,6 +2,11 @@ export const APP_NAME = "BimClub";
 export const REFRESH_MS = 60_000;
 export const MONITORING_POLL_MS = 120_000;
 export const CAMPUS = { name: "มหาวิทยาลัยศรีปทุม วิทยาเขตบางเขน", lat: 13.85528, lng: 100.58528 };
+// The sign is anchored to the facade in the 3:1 Bang Bua panorama, on both the web and LINE.
+export const BANG_BUA_ART = {
+  panorama: "/line/bang-bua.jpg", logo: "/spu-logo.png",
+  sign: { left: 0.2, top: 0.125, width: 0.115 },
+};
 export const MONITORING = {
   primaryStationId: 22,
   stationIds: [22],

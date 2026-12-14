@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { buildLineFlex } from "../server/alerts/flex-message.js";
-import { createLineSender, isLineAuthorized } from "../server/line.js";
+import { createLineSender, isLineAuthorized, linePreviewId, permitsLineDelivery } from "../server/line.js";
 import { createMonitoringApi } from "../server/monitoring-api.js";
 import { createMonitoringService } from "../server/monitoring.js";
 import { scenarioAt } from "../src/simulation/model.js";
@@ -175,6 +175,14 @@ function simulationFlex(step, message, env) {
   });
 }
 
+export async function buildSimulationTestFlex(scenario, env) {
+  if (!FLEX_SCENARIOS.includes(scenario)) return null;
+  const selected = TEST_SCENARIOS.find(({ id }) => id === scenario);
+  const [step] = await runSingleScenario(selected);
+  const message = simulationMessage(step);
+  return { step, message, flexMessage: simulationFlex(step, message, env) };
+}
+
 function respondToLine(result, payload, response) {
   if (result.kind === "accepted") {
     return send(response, 200, { status: "accepted", requestId: result.requestId, ...payload });
@@ -184,16 +192,20 @@ function respondToLine(result, payload, response) {
   }
   if (result.kind === "rejected" && result.status === 429) {
     const error = result.monthlyQuota ? "LINE แจ้งว่าโควตารายเดือนเต็ม" : "LINE จำกัดความถี่การส่ง กรุณารอก่อนลองอีกครั้ง";
-    return send(response, 429, { error });
+    return send(response, 429, { error, retryable: !result.monthlyQuota });
   }
   if (result.kind === "rejected") {
-    return send(response, 502, { error: "LINE ปฏิเสธข้อความทดสอบ กรุณาตรวจ Channel access token และผู้รับที่ตั้งไว้" });
+    if (result.status >= 500 || result.status === 408) {
+      return send(response, 502, { error: "ยังยืนยันผลกับ LINE ไม่ได้ กรุณาใช้คำขอเดิมเท่านั้น", retryable: true });
+    }
+    return send(response, 502, { error: `LINE ปฏิเสธข้อความทดสอบ (HTTP ${result.status})`, retryable: false });
   }
   return send(response, 502, { error: "เชื่อมต่อ LINE เพื่อส่งข้อความทดสอบไม่สำเร็จ" });
 }
 
 export function createSimulationTestApi({ env = {}, requestLine, hosted = false, now = Date.now } = {}) {
-  const dryRunOff = env.ALERT_DRY_RUN === "false";
+  const dryRunOff = permitsLineDelivery(env);
+  const adminOnly = env.ADMIN_REQUIRE_LOGIN === "true";
   const keyName = hosted ? "LINE_TEST_API_KEY" : "LINE_ALERT_API_KEY";
   const apiKey = Buffer.from(env[keyName]?.trim() ?? "");
   const enabled = dryRunOff && (!hosted || apiKey.length > 0);
@@ -201,9 +213,10 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
   const flexEnv = hosted && !env.LINE_PUBLIC_BASE_URL?.trim()
     ? { ...env, LINE_PUBLIC_BASE_URL: BROADCAST_ADMIN_ORIGIN } : env;
   const sendLine = enabled ? createLineSender({ ...env, LINE_TARGET_ID: target }, { requestLine, timeoutMs: 4_000 }) : null;
-  const localBroadcastEnabled = !hosted && dryRunOff && env.LINE_TEST_BROADCAST_ENABLED === "true";
+  const localBroadcastEnabled = !hosted && !adminOnly && dryRunOff && env.LINE_TEST_BROADCAST_ENABLED === "true";
   const canonicalHosted = hosted && (env.VERCEL_ENV === undefined || env.VERCEL_ENV === "production");
-  const hostedBroadcastEnabled = canonicalHosted && dryRunOff && env.LINE_TEST_BROADCAST_ENABLED === "true";
+  const hostedBroadcastEnabled = canonicalHosted && !adminOnly
+    && dryRunOff && env.LINE_TEST_BROADCAST_ENABLED === "true";
   const broadcastAdmin = (localBroadcastEnabled || hostedBroadcastEnabled)
     ? createBroadcastAdmin(env.LINE_CHANNEL_ACCESS_TOKEN?.trim(), now) : null;
   const broadcastLine = broadcastAdmin
@@ -211,7 +224,7 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
     : null;
   let sendingTestLine = false;
 
-  async function sendTestScenario(response, { scenario, format, sender, retryKey }) {
+  async function sendTestScenario(response, { scenario, format, sender, retryKey, previewId }) {
     if (sendingTestLine) return send(response, 409, { error: "กำลังส่ง LINE ทดสอบ กรุณารอผลของข้อความที่ส่งอยู่" });
     sendingTestLine = true;
     try {
@@ -220,6 +233,9 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
       const message = simulationMessage(step);
       if (format === "flex") {
         const flexMessage = simulationFlex(step, message, flexEnv);
+        if (previewId !== undefined && linePreviewId(flexMessage) !== previewId) {
+          return send(response, 409, { error: "การ์ดมีการเปลี่ยนแปลง กรุณาเปิดตัวอย่างใหม่", retryable: false });
+        }
         const result = await sender(flexMessage, retryKey);
         return respondToLine(result, { format, message, flexMessage, step }, response);
       }
@@ -251,7 +267,9 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
         : "ยังไม่ได้เปิด Broadcast ใน Dev Server ให้ตั้ง LINE_TEST_BROADCAST_ENABLED=true และ ALERT_DRY_RUN=false";
       return send(response, 503, { error });
     }
-    return sendTestScenario(response, { scenario, format, sender: broadcastLine, retryKey });
+    return sendTestScenario(response, {
+      scenario, format, sender: broadcastLine, retryKey, previewId: request.headers["x-bimclub-preview"],
+    });
   }
 
   function isCanonicalHostedRequest(request) {
@@ -259,6 +277,11 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
   }
 
   function handleBroadcastAdmin(request, response) {
+    if (adminOnly) {
+      return request.method === "GET"
+        ? send(response, 200, { authorized: false, adminRequired: true })
+        : send(response, 403, { adminRequired: true, error: "เข้าสู่ระบบที่ /admin เพื่อส่ง Broadcast" });
+    }
     if (request.method === "GET") {
       const authorized = Boolean(isCanonicalHostedRequest(request) && broadcastAdmin?.isAuthorized(request.headers.cookie));
       return send(response, 200, { authorized });
@@ -315,19 +338,25 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
     if (!format || !FLEX_SCENARIOS.includes(scenario)) {
       return send(response, 400, { error: "เลือก scenario=warning, overflow หรือ daily และเพิ่ม format=flex หากต้องการการ์ด" });
     }
+    if (env.VERCEL_ENV && env.VERCEL_ENV !== "production") return send(response, 403, { error: "ปิดการส่ง LINE บน Vercel Preview" });
     if (!enabled) return send(response, 503, { error: hosted
       ? "ตั้ง ALERT_DRY_RUN=false ใน Vercel Production แล้ว redeploy"
       : "ตั้ง ALERT_DRY_RUN=false ใน .env.local แล้วเริ่ม Dev Server ใหม่" });
     if (!sendLine) {
       return send(response, 503, { error: "ตั้ง LINE_CHANNEL_ACCESS_TOKEN และผู้รับ LINE_TEST_TARGET_ID หรือ LINE_TARGET_ID ให้ถูกต้องบนเซิร์ฟเวอร์" });
     }
-    return sendTestScenario(response, { scenario, format, sender: sendLine, retryKey: randomUUID() });
+    const retryKey = request.headers["idempotency-key"] ?? randomUUID();
+    if (typeof retryKey !== "string" || !RETRY_KEY.test(retryKey)) {
+      return send(response, 400, { error: "Idempotency-Key must be a UUID" });
+    }
+    return sendTestScenario(response, { scenario, format, sender: sendLine, retryKey });
   }
 
   return async function simulationTestApi(request, response, next) {
     if (!request.url?.startsWith(TEST_PATH)) return next();
     const url = new URL(request.url, "http://localhost");
     if (url.pathname === BROADCAST_PATH) {
+      if (adminOnly) return send(response, 403, { error: "เข้าสู่ระบบที่ /admin เพื่อส่ง Broadcast" });
       if (hosted) return send(response, 404, { error: "Unknown API route" });
       if (!isLocalRequest(request) || !hasSameOrigin(request)) {
         return send(response, 403, { error: "ส่งบรอดแคสต์จากหน้าทดสอบบน localhost เท่านั้น" });
@@ -338,6 +367,9 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
     if (url.pathname !== TEST_PATH) return next();
     const action = url.searchParams.get("action");
     if (action === "broadcast") {
+      if (adminOnly) {
+        return send(response, 403, { error: "เข้าสู่ระบบที่ /admin เพื่อส่ง Broadcast" });
+      }
       if (!isCanonicalHostedRequest(request) || request.headers.origin !== BROADCAST_ADMIN_ORIGIN
         || !broadcastAdmin?.isAuthorized(request.headers.cookie)) {
         return send(response, 403, { error: "เปิดลิงก์ผู้ดูแลบนเว็บ BimClub เพื่อส่งบรอดแคสต์" });
@@ -363,6 +395,10 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
     }
 
     try {
+      if (format === "flex") {
+        const { step, flexMessage } = await buildSimulationTestFlex(scenario, flexEnv);
+        return send(response, 200, { scenario, steps: [step], flexMessage, previewId: linePreviewId(flexMessage) });
+      }
       let steps;
       if (scenario === "all") {
         steps = await runScenarios(TEST_SEQUENCE);
@@ -373,11 +409,6 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
         steps = [recovery];
       } else {
         steps = await runSingleScenario(selected);
-      }
-      if (format === "flex") {
-        const [step] = steps;
-        const flexMessage = simulationFlex(step, simulationMessage(step), flexEnv);
-        return send(response, 200, { scenario, steps, flexMessage });
       }
       return send(response, 200, { scenario, steps });
     } catch {

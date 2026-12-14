@@ -147,7 +147,8 @@
   font-weight: 700;
 }
 
-.simulation-test pre {
+.simulation-test-broadcast > p { margin: 0 0 0.6rem; }
+.simulation-test-raw pre, .simulation-test pre {
   margin: 0.4rem 0 0;
   padding: 0.65rem;
   border-radius: 0.45rem;

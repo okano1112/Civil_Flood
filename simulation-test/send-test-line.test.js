@@ -337,6 +337,10 @@ test("simulation Flex preview never pushes and matches the exact warning, overfl
     assert.equal(preview.body.flexMessage.type, "flex");
     assert.equal(preview.body.flexMessage.contents.type, "bubble");
     assert.equal(preview.body.flexMessage.contents.hero.type, "box");
+    const [art, sign] = preview.body.flexMessage.contents.hero.contents[1].contents;
+    assert.equal(sign.contents[0].url, "https://flood.example.com/spu-logo.png");
+    assert.equal(art.url, "https://flood.example.com/line/bang-bua.jpg");
+    assert.equal(art.aspectRatio, "3:1");
     const hero = JSON.stringify(preview.body.flexMessage.contents.hero);
     assert.match(hero, /"text":"หน้าตัดคลองบางบัว"/);
     assert.match(hero, /"text":"ตลิ่ง · วิกฤต"/);
@@ -446,4 +450,26 @@ test("hosted dry-run and disabled broadcast cannot contact LINE even with valid 
     assert.equal((await f.call({ headers: { ...canonicalHeaders, authorization: "Bearer mock-hosted-test-key" } })).status, 503);
     assert.equal(f.calls.length, 0);
   }
+});
+
+test("preview mismatch, login cutover and Vercel preview block non-admin delivery paths", async () => {
+  const f = fixture({ env: broadcastEnv });
+  const test = { path: broadcastRoute, query: broadcastQuery, headers: broadcastHeaders };
+  const changed = await f.call({ ...test, headers: { ...broadcastHeaders, "x-bimclub-preview": "different" } });
+  assert.equal(changed.status, 409);
+  assert.equal(f.calls.length, 0);
+  const locked = fixture({ env: { ...broadcastEnv, ADMIN_REQUIRE_LOGIN: "true" } });
+  assert.equal((await locked.call(test)).status, 403);
+  assert.equal(locked.calls.length, 0);
+  const preview = fixture({ hosted: true, env: { ...testEnv, VERCEL_ENV: "preview", LINE_TEST_API_KEY: "fixture" } });
+  assert.equal((await preview.call({ headers: { authorization: "Bearer fixture" } })).status, 403);
+  assert.equal(preview.calls.length, 0);
+});
+
+test("single-chat pushes accept a caller retry key and reject malformed keys", async () => {
+  const f = fixture();
+  assert.equal((await f.call({ headers: { "idempotency-key": "invalid" } })).status, 400);
+  assert.equal((await f.call({ headers: broadcastHeaders })).status, 200);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].request.headers["X-Line-Retry-Key"], broadcastHeaders["idempotency-key"]);
 });

@@ -23,8 +23,13 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 | `POST /api/simulation-test?action=broadcast-link` | เบราว์เซอร์ same-origin บน Vite loopback, body ว่าง | สร้างลิงก์ผู้ดูแลของ Production ซึ่งหมดอายุใน 5 นาที |
 | `GET\|POST /api/simulation-test?action=broadcast-admin` | GET ตรวจคุกกี้ และ POST ใช้ลิงก์จากปุ่มเปิดหน้าส่งบนเว็บจริง | `{ "authorized": true\|false }` เมื่อ GET และตั้งคุกกี้ `Secure` และ `HttpOnly` อายุ 8 ชั่วโมงเมื่อ POST ผ่าน |
 | `POST /api/simulation-test?action=broadcast` | เบราว์เซอร์ same-origin บน `civil-flood.vercel.app` พร้อมคุกกี้ผู้ดูแล, `scenario=warning\|overflow\|daily`, `format=flex`, header `Idempotency-Key` แบบ UUID, body ว่าง | ส่งการ์ด **[ทดสอบจำลอง]** ถึงเพื่อนของ LINE OA และคืน `status: accepted` เมื่อ LINE รับคำขอ |
+| `GET /api/admin?action=preview` | ต้องมีเซสชัน owner หรือ operator และระบุ `scenario=live\|warning\|overflow\|daily` | ตัวอย่าง Flex, `previewId`, `deliveryConfigured` และสำหรับค่าจริงมี `operationId`, `expires` แบบ epoch ms และ `source` |
+| `POST /api/admin?action=broadcast` | เซสชันผู้ส่ง, same-origin, `scenario` ตรงกับตัวอย่าง, `format=flex`, body ว่าง, header `X-BimClub-Preview` จาก `previewId` และ `Idempotency-Key` เป็น `operationId` สำหรับค่าจริงหรือ UUID ของรอบทดสอบ | ตรวจข้อมูลซ้ำและจองรายการก่อนติดต่อ LINE ถ้า `historyPending=true` ให้ตรวจประวัติและเก็บเลขคำขอ |
+| `GET /api/admin?action=events` | บัญชีที่ได้รับสิทธิ์ กรองด้วย `from`, `to`, `status`, `page` และ `format=json\|print\|csv` | ประวัติและสรุปการ์ดที่ส่งผ่าน Admin |
 
-หน้า `/simulation-test` สร้างคำขอ Broadcast เมื่อกดยืนยัน ทั้งบน Vite และ Vercel Production ต้องเปิด `LINE_TEST_BROADCAST_ENABLED=true` และตั้ง `ALERT_DRY_RUN=false` การส่งจาก Production ใช้สิทธิ์จากลิงก์ส่วนตัวที่เปิดจากเครื่อง และใช้ `LINE_CHANNEL_ACCESS_TOKEN` ค่าเดียวกันฝั่งเซิร์ฟเวอร์ [วิธีกดส่ง Broadcast](../simulation-test/README.md#ส่ง-broadcast-ถึงเพื่อนทั้งหมด)
+เมื่อเปิด `ADMIN_REQUIRE_LOGIN=true` ให้ส่ง Broadcast ผ่าน [หน้าผู้ดูแล](ADMIN_SETUP.md) เท่านั้น ระบบปิดการส่ง Broadcast ด้วยลิงก์ส่วนตัวและเส้นทางข้อความเดิมในเซิร์ฟเวอร์ที่ใช้ค่านี้
+
+เมื่อยังใช้ลิงก์ส่วนตัว หน้า `/simulation-test` สร้างคำขอ Broadcast เมื่อกดยืนยัน ทั้งบน Vite และ Vercel Production ต้องเปิด `LINE_TEST_BROADCAST_ENABLED=true` และตั้ง `ALERT_DRY_RUN=false` การส่งจาก Production ใช้สิทธิ์จากลิงก์ส่วนตัวที่เปิดจากเครื่อง และใช้ `LINE_CHANNEL_ACCESS_TOKEN` ค่าเดียวกันฝั่งเซิร์ฟเวอร์ [วิธีกดส่ง Broadcast](../simulation-test/README.md#ส่ง-broadcast-ถึงเพื่อนทั้งหมด)
 
 `/api/dashboard` คืน HTTP 200 และ `status` เป็น `fresh`, `partial` หรือ `unavailable` เพื่อให้หน้าเว็บใช้ชุดที่ยังตอบได้ เมื่อทั้งสามชุด unavailable และมี cooldown ที่ระบุได้ทุกชุด จะคืน `retryAt` แบบ ISO 8601 UTC และ header `Retry-After` เป็นจำนวนวินาที Endpoint รายข้อมูลคืน 503 เมื่อใช้งานไม่ได้ และ 200 พร้อม `dataStatus: "stale"` เมื่อมีข้อมูลที่ยังแสดงได้ Query ที่ผิดคืน 400 และ method ที่ผิดคืน 405 พร้อม `Allow` รายละเอียดการตั้งค่า LINE อยู่ใน [คู่มือ LINE](LINE_ALERT_SETUP.md)
 

@@ -37,6 +37,7 @@ npm start
 | `/rainfall` | ฝนสะสม 1 ชม. 3 ชม. และ 24 ชม. จากสถานีใกล้ SPU |
 | `/wind` | Windy Official Embed ระดับพื้นผิว หน่วย กม./ชม. |
 | `/simulation` | ทดลองน้ำล้นขอบคลองและเซ็นเซอร์ SPU สมมติ บันทึกกรณีเปรียบเทียบ แล้วส่งออก CSV |
+| `/admin` | เข้าสู่ระบบผู้ดูแล ส่ง LINE และพิมพ์รายงานตามสิทธิ์ [ตั้งค่าหน้าจัดการ](docs/ADMIN_SETUP.md) |
 
 จอขนาดใหญ่ใช้แถบนำทางด้านซ้าย จอขนาดเล็กใช้ปุ่ม ☰ เปิดเมนู
 
@@ -77,9 +78,10 @@ npm start
 ## คู่มือส่งมอบ
 
 - [แผนรับมอบด้วยบัญชีของเพื่อน](docs/PROJECT_HANDOVER.md) · [เตรียม Supabase สำหรับผลจำลอง](docs/SUPABASE_SETUP.md)
-- [ผลสำรวจ repository](docs/REPOSITORY_AUDIT.md) · [สถาปัตยกรรม](docs/ARCHITECTURE.md) · [Cache strategy](docs/CACHE_STRATEGY.md)
+- [สถาปัตยกรรม](docs/ARCHITECTURE.md) · [Cache strategy](docs/CACHE_STRATEGY.md)
 - [API reference](docs/API_REFERENCE.md) · [ผลตรวจข้อมูล](docs/DATA_VALIDATION_REPORT.md) · [ผลเทสต์](docs/TEST_REPORT.md)
 - [Deploy Vercel](docs/DEPLOY_VERCEL.md) · [Deploy Oracle](docs/DEPLOY_ORACLE.md) · [LINE setup](docs/LINE_ALERT_SETUP.md) · [การ์ดแจ้งเตือน LINE](docs/LINE_FLEX_CARD.md)
+- [ตั้งค่าหน้าจัดการ BimClub](docs/ADMIN_SETUP.md)
 - [Security](docs/SECURITY.md) · [Maintenance](docs/MAINTENANCE.md) · [IoT, PLC และแบบจำลอง](docs/FUTURE_EXTENSIONS.md)
 
 ก่อนใช้ production ให้ยืนยันการเข้าถึงและสิทธิ์ BMA, station mapping และ datum, การทำงานของแคชบน Preview, ความพร้อมของ VM หากใช้, scheduler และผลทดสอบ LINE ที่ได้รับอนุญาต ตรวจเงื่อนไขที่ทำแล้วและรายการค้างใน [ผลเทสต์](docs/TEST_REPORT.md)

@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 const ALERT_PATH = "/api/alerts/line";
 const LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push";
@@ -15,6 +15,14 @@ function sendJson(response, status, payload, headers = {}) {
     "Cache-Control": "no-store",
     ...headers,
   }).end(JSON.stringify(payload));
+}
+
+export function linePreviewId(message, operationId = "") {
+  return createHash("sha256").update(operationId).update(JSON.stringify(message)).digest("hex");
+}
+
+export function permitsLineDelivery(env) {
+  return env.ALERT_DRY_RUN === "false" && (!env.VERCEL_ENV || env.VERCEL_ENV === "production");
 }
 
 export function isLineAuthorized(authorization, apiKey) {
@@ -118,7 +126,7 @@ export function createLineAlertApi(env = process.env, { requestLine = fetch } = 
   const apiKey = Buffer.from(env.LINE_ALERT_API_KEY?.trim() ?? "");
   const delivery = env.LINE_DELIVERY_MODE?.trim() || "push";
   const sendLine = createLineSender(env, {
-    requestLine, dryRun: env.ALERT_DRY_RUN !== "false", delivery,
+    requestLine, dryRun: !permitsLineDelivery(env), delivery,
   });
 
   return async function lineAlerts(request, response, next) {
@@ -131,6 +139,10 @@ export function createLineAlertApi(env = process.env, { requestLine = fetch } = 
     }
     if (!isLineAuthorized(request.headers.authorization, apiKey)) {
       return sendJson(response, 401, { error: "Invalid API key" }, { "WWW-Authenticate": "Bearer" });
+    }
+
+    if (env.ADMIN_REQUIRE_LOGIN === "true" && delivery === "broadcast" && permitsLineDelivery(env)) {
+      return sendJson(response, 403, { error: "Use the authenticated Admin broadcast workflow" });
     }
 
     const contentType = request.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase();

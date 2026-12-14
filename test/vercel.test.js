@@ -29,6 +29,7 @@ test("Vercel สงวนเส้นทาง API, assets, โลโก้ แ�
   assert.equal(pagePaths.test("/water"), true);
   assert.equal(pagePaths.test("/river"), true);
   assert.equal(pagePaths.test("/simulation-test"), true);
+  assert.equal(pagePaths.test("/admin"), true);
   assert.equal(pagePaths.test("/api"), false);
   assert.equal(pagePaths.test("/api/popnix/river"), false);
   assert.equal(pagePaths.test("/api/simulation"), false);
@@ -38,9 +39,18 @@ test("Vercel สงวนเส้นทาง API, assets, โลโก้ แ�
   assert.equal(pagePaths.test("/bimclub-logo.png"), false);
   assert.equal(pagePaths.test("/spu-logo.png"), false);
   assert.equal(pagePaths.test("/line"), false);
-  assert.equal(pagePaths.test("/line/canal-alert.png"), false);
+  assert.equal(pagePaths.test("/line/water-wave.png"), false);
+  assert.equal(pagePaths.test("/line/bang-bua.jpg"), false);
   assert.equal(pagePaths.test("/lineup"), true);
   assert.equal(config.build.env.NODEJS_HELPERS, "0");
+});
+
+test("Vercel adds Admin routing to an existing Function and keeps the SPA fallback separate", async () => {
+  const config = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  const rewrite = config.rewrites.find(({ source }) => source === "/api/admin");
+  assert.equal(rewrite.destination, "/api/simulation-test?__admin_route=1");
+  assert.equal((await callHandler("simulation-test", "/api/admin?action=invalid")).status, 404);
+  assert.equal((await callHandler("simulation-test", "/api/simulation-test?__admin_route=1&action=invalid")).status, 404);
 });
 
 test("Vercel ส่งผลจำลองน้ำล้นหรือเปิดหน้ากราฟด้วยค่าเดียวกัน", async () => {
@@ -128,6 +138,8 @@ test("Vercel Functions เรียกข้อมูลระดับน้ำ
   context.after(() => { process.env = originalEnv; });
   process.env = {
     ...originalEnv,
+    ALERT_DRY_RUN: "false",
+    LINE_DELIVERY_MODE: "push",
     LINE_CHANNEL_ACCESS_TOKEN: "test-access-token",
     LINE_TARGET_ID: "U" + "0".repeat(32),
     LINE_ALERT_API_KEY: "test-api-key",
@@ -160,7 +172,7 @@ test("Vercel serves a synthetic LINE preview and protects the separate test send
   const testTarget = "U" + "1".repeat(32);
   process.env = {
     ...originalEnv,
-    ALERT_DRY_RUN: "true",
+    ALERT_DRY_RUN: "false",
     LINE_CHANNEL_ACCESS_TOKEN: "mock-line-channel-token",
     LINE_TARGET_ID: "U" + "0".repeat(32),
     LINE_TEST_API_KEY: "mock-hosted-test-key",
