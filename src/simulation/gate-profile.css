@@ -1,0 +1,30 @@
+.gate-profile {
+  overflow: hidden;
+  border: 1px solid #cbdbe3;
+  border-radius: 0.6rem;
+  background: #eef7fb;
+  color: #102f46;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.gate-profile strong { display: block; padding-top: 0.35rem; font-size: 0.94rem; color: #075171; }
+.gate-profile svg { display: block; width: 100%; height: 4.8rem; }
+.gate-profile figcaption {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0.32rem 0;
+  background: var(--card);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.gate-profile figcaption span { display: grid; align-content: space-between; }
+.gate-profile figcaption b { font-size: 0.94rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .gate-profile-flow { animation: gate-flow 1.8s ease-in-out infinite; }
+  .gate-profile[data-paused="true"] .gate-profile-flow { animation-play-state: paused; }
+  @keyframes gate-flow {
+    0% { transform: translateX(-18px); opacity: 0; }
+    25%, 75% { opacity: 1; }
+    100% { transform: translateX(18px); opacity: 0; }
+  }
+}

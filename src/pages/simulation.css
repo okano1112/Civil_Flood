@@ -14,11 +14,11 @@
 .flood-point::before { content: ""; border: 2px solid #102f46; background: #ffce54; border-radius: 50%; width: 0.8rem; height: 0.8rem; }
 .flood-controls { min-width: 0; }
 .flood-controls label { display: block; font-weight: 720; }
-.flood-controls label span, #level-note { font-size: 0.9rem; color: var(--muted); font-weight: 500; }
+.flood-controls label span, #level-note, .flood-hint { font-size: 0.9rem; color: var(--muted); font-weight: 500; }
 .flood-input, .flood-sync { display: flex; gap: 0.55rem; margin-block: 0.48rem; }
 .flood-input input { min-width: 0; flex: 1; padding: 0.35rem 0.75rem; font-weight: 720; font-size: 1.45rem; border-radius: 0.5rem; border: 1px solid var(--control-border); }
 .flood-input input[aria-invalid=true] { border-color: var(--primary); }
-#level-note [role=alert] { color: var(--primary); }
+#level-note [role=alert], .flood-hint [role=alert] { color: var(--primary); }
 .flood-input .button { padding-inline: 1.2rem; font-size: 1rem; }
 .flood-slider { width: 100%; accent-color: var(--primary); display: block; height: 2.75rem; }
 .flood-presets { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0.5rem; }
@@ -27,7 +27,13 @@
 .flood-sync { margin-top: 0.8rem; }
 .flood-sync .button:first-child { flex: 1; }
 .flood-controls .button:disabled { cursor: default; background: #f5f5f7; color: var(--muted); border-color: var(--border); }
-.flood-results { border-top: 1px solid var(--border); padding-top: 0.85rem; margin-top: 1rem; display: grid; gap: 0.75rem; }
+.canal-controls { max-width: 35rem; margin-bottom: 1rem; }
+.canal-controls p { margin-block: 0.55rem; }
+.flood-controls .gate-profile { margin-top: 0.9rem; }
+.gate-calibration { margin-top: 0.45rem; font-size: 0.9rem; }
+.gate-calibration summary { cursor: pointer; padding-block: 0.5rem; font-weight: 640; }
+.gate-calibration .flood-hint { margin-bottom: 0.55rem; }
+.flood-results { border-top: 1px solid var(--border); padding-top: 0.85rem; margin-top: 0.55rem; display: grid; gap: 0.55rem; }
 .flood-results > div { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 0 0.35rem; }
 .flood-results dt { font-size: 0.9rem; color: #505057; font-weight: 550; }
 .flood-results dd { font-size: 1.33rem; font-weight: 760; color: #065679; line-height: 1.3; }

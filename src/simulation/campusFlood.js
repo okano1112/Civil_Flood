@@ -1,6 +1,8 @@
-// Illustration coordinates are in pixels on spu-bangkhen-aerial.jpg, not GIS coordinates.
-// One cell represents a hypothetical 1 m². No surveyed terrain or flow times are available.
-export const CAMPUS = { width: 1639, height: 960, cell: 4, inlet: [690, 340] };
+import { FRONT_GATE, MAX_STREET_MM, ROAD_LINES, SPOTS } from "./campusSurvey.js";
+
+// Approximate scale on the illustration. See docs/CAMPUS_FLOOD.md for the street baseline.
+export const CAMPUS = { width: 1639, height: 960, cell: 4, inlet: FRONT_GATE.inlet };
+export const CELL_M2 = (CAMPUS.cell * 0.24) ** 2;
 const cols = Math.ceil(CAMPUS.width / CAMPUS.cell);
 const rows = Math.ceil(CAMPUS.height / CAMPUS.cell);
 const indexOf = ([x, y]) => Math.floor(y / CAMPUS.cell) * cols + Math.floor(x / CAMPUS.cell);
@@ -8,7 +10,7 @@ const indexOf = ([x, y]) => Math.floor(y / CAMPUS.cell) * cols + Math.floor(x / 
 // Roof labels and nearby outdoor sampling points. The top-down reference has no 8 or 12.
 export const CAMPUS_POINTS = [
   { id: 1, roof: [748, 719], point: [817, 650] },
-  { id: 2, roof: [990, 810], point: [988, 783] },
+  { id: 2, roof: [990, 810], point: FRONT_GATE.inside },
   { id: 3, roof: [1495, 520], point: [1506, 595] },
   { id: 4, roof: [1407, 539], point: [1395, 618] },
   { id: 5, roof: [1175, 442], point: [1102, 553] },
@@ -47,57 +49,162 @@ function inside(x, y, polygon) {
   return contained;
 }
 
-// Synthetic ground rises away from the inlet, with a low swale across the central paths.
-// Keep this separate from real water levels, bank thresholds and the alert pipeline.
-function makeTerrain() {
-  const terrain = new Float32Array(cols * rows).fill(Infinity);
-  for (let i = 0; i < terrain.length; i++) {
-    const x = (i % cols + 0.5) * CAMPUS.cell;
-    const y = (Math.floor(i / cols) + 0.5) * CAMPUS.cell;
-    if (!inside(x,y,perimeter) || obstacles.some((polygon) => inside(x,y,polygon))) continue;
-    const distance = Math.hypot(x - CAMPUS.inlet[0], y - CAMPUS.inlet[1]);
-    const swale = Math.abs(y - 345 - 0.8 * (x - 690) - 32 * Math.sin(x / 55));
-    const relief = 2.7 * Math.sin(x / 40) * Math.cos(y / 35) + 1.1 * Math.sin((x + y) / 16);
-    terrain[i] = Math.max(0, distance * 0.034 + Math.min(4, swale / 35) + relief - 2.8);
+// Interpolate only ground points. Inverse squared distance to the four nearest
+// observations keeps an isolated low road from pulling down the whole campus.
+function estimateMm(x, y) {
+  const nearest = [];
+  for (const [px, py, mm] of SPOTS) {
+    const d2 = (x - px) ** 2 + (y - py) ** 2;
+    if (!d2) return mm;
+    if (nearest.length === 4 && d2 >= nearest[3].d2) continue;
+    let pos = 0;
+    while (pos < nearest.length && nearest[pos].d2 <= d2) pos++;
+    nearest.splice(pos, 0, { d2, mm });
+    if (nearest.length > 4) nearest.pop();
   }
-  terrain[indexOf(CAMPUS.inlet)] = 0;
-  return terrain;
+  let sum = 0, weight = 0;
+  for (const spot of nearest) {
+    sum += spot.mm / spot.d2;
+    weight += 1 / spot.d2;
+  }
+  return Math.round(sum / weight);
 }
 
-let terrain;
-export function campusFlood(stageCm) {
-  if (!Number.isFinite(stageCm)) return null;
-  const depth = new Float32Array(cols * rows);
-  const reached = new Uint16Array(depth.length);
-  const order = new Uint32Array(depth.length);
-  let area = 0;
-  let volume = 0;
-  if (stageCm > 0) {
-    terrain ??= makeTerrain();
-    const inlet = indexOf(CAMPUS.inlet);
-    order[area++] = inlet;
-    reached[inlet] = 1;
-    // Flood-fill only connected low ground. The edge of the grid is outside the perimeter.
-    for (let cursor = 0; cursor < area; cursor++) {
-      const i = order[cursor];
-      depth[i] = stageCm - terrain[i];
-      volume += depth[i] / 100;
-      for (const next of [i - 1, i + 1, i - cols, i + cols]) {
-        if (!reached[next] && terrain[next] < stageCm) {
-          reached[next] = reached[i] + 1;
-          order[area++] = next;
-        }
+// Preserve the measured road gradients through the spaces between spot levels.
+// A narrow approach descends from the gate to the first inside road reading.
+function traceRoad(ground, chain, ramp) {
+  for (let n = 1; n < chain.length; n++) {
+    const [x, y, z] = chain[n - 1];
+    const [endX, endY, endZ] = chain[n];
+    const length = Math.ceil(Math.hypot(endX - x, endY - y));
+    for (let k = 0; k <= length; k++) {
+      const t = k / length;
+      const i = indexOf([x + t * (endX - x), y + t * (endY - y)]);
+      if (!ground[i]) continue;
+      ground[i] = Math.round(z + t * (endZ - z));
+      if (ramp) {
+        const centerY = (Math.floor(i / cols) + 0.5) * CAMPUS.cell;
+        ramp[i] = Math.round((centerY - endY) / (y - endY) * 1000);
       }
     }
   }
-  return {
-    cols, rows, area, volume, depth, reached, order,
-    maxStep: area ? reached[order[area - 1]] : 0,
-    depthAt: (point) => depth[indexOf(point)],
-  };
 }
 
-// A public reading may drive the illustration only when the two values are comparable.
+function makeTerrain() {
+  // Zero marks blocked cells. No building floors or pond bottoms in the surface.
+  const { inlet, inside: entry, insideMm, crestMm } = FRONT_GATE;
+  const ground = new Uint16Array(cols * rows);
+  const ramp = new Uint16Array(ground.length);
+  for (let i = 0; i < ground.length; i++) {
+    const x = (i % cols + 0.5) * CAMPUS.cell;
+    const y = (Math.floor(i / cols) + 0.5) * CAMPUS.cell;
+    if (!inside(x, y, perimeter) || obstacles.some((polygon) => inside(x, y, polygon))) continue;
+    ground[i] = estimateMm(x, y);
+    // Grade the frontage up to the gate. Otherwise the low pond-road spots
+    // extrapolate through the shoulder and pool alongside the crest first.
+    if (y > entry[1] && x > 1128 && x < 1218) {
+      const t = (y - entry[1]) / (inlet[1] - entry[1]);
+      ground[i] = Math.max(ground[i], Math.round(insideMm + t * (crestMm - insideMm)));
+    }
+  }
+  for (const line of ROAD_LINES) traceRoad(ground, line);
+  for (let offset = -8; offset <= 8; offset += 4) {
+    traceRoad(ground, [[inlet[0] + offset, inlet[1], crestMm],
+      [entry[0] + offset, entry[1], insideMm]], ramp);
+  }
+  for (const [x, y, mm] of SPOTS) {
+    const i = indexOf([x, y]);
+    if (ground[i]) ground[i] = mm;
+  }
+
+  // Bucketed priority flood. Each cell opens at the lowest possible maximum
+  // ground elevation along any connected path from the gate. Within the same
+  // elevation bucket, walk the front outwards in FIFO order.
+  const order = [];
+  const opensAt = new Uint16Array(ground.length);
+  const start = indexOf(inlet);
+  const queues = [];
+  queues[insideMm] = [start];
+  opensAt[start] = insideMm;
+  for (let level = insideMm; level < queues.length; level++) {
+    if (!queues[level]) continue;
+    for (const i of queues[level]) {
+      order.push(i);
+      for (const next of [i - 1, i + 1, i - cols, i + cols]) {
+        if (!ground[next] || opensAt[next]) continue;
+        // Once the exterior crest is overtopped the ramp is a downhill inlet.
+        const barrier = Math.max(level, ramp[next] ? insideMm : ground[next]);
+        opensAt[next] = barrier;
+        (queues[barrier] ??= []).push(next);
+      }
+    }
+  }
+  return { ground, ramp, opensAt, order };
+}
+
+let terrain;
+export function parseStreetMm(text) {
+  if (typeof text !== "string" || !/^(?:\d+(?:\.\d?)?|\.\d)$/.test(text)) return null;
+  const mm = Math.round(Number(text) * 10);
+  return mm <= MAX_STREET_MM ? mm : null;
+}
+
+// Depth is measured above Phahonyothin Road, never a canal reading or MSL.
+// Progress is presentation order, not hydraulic time. At 1 the connected
+// surface has equilibrated with a continuously maintained outside water level.
+export function campusFlood(streetDepthMm, crestMm = FRONT_GATE.crestMm) {
+  if (!Number.isInteger(streetDepthMm) || streetDepthMm < 0 || streetDepthMm > MAX_STREET_MM ||
+      !Number.isInteger(crestMm) || crestMm < FRONT_GATE.roadMm || crestMm > FRONT_GATE.roadMm + MAX_STREET_MM) return null;
+  const outsideMm = FRONT_GATE.roadMm + streetDepthMm;
+  const headMm = outsideMm - crestMm;
+  let count = 0;
+  if (headMm > 0) {
+    terrain ??= makeTerrain();
+    while (count < terrain.order.length && terrain.opensAt[terrain.order[count]] < outsideMm) count++;
+  }
+  const order = count ? terrain.order.slice(0, count) : [];
+  const steps = new Uint16Array(count);
+  const { insideMm } = FRONT_GATE;
+  // Give the first metres at the gate visible screen time even on large floods.
+  const stepAt = (k, mm) => Math.round(70 * Math.log1p(k / 30) + mm - insideMm);
+  const maxStep = count ? stepAt(count, outsideMm) : 0;
+  for (let k = 0; k < count; k++) steps[k] = stepAt(k, terrain.opensAt[order[k]]);
+
+  function frame(progress = 1) {
+    const step = Math.round(Math.min(1, Math.max(0, progress)) * maxStep);
+    let cells = 0;
+    while (cells < count && steps[cells] <= step) cells++;
+    // Interpolate the pool level between consecutive spill thresholds.
+    const low = cells ? terrain.opensAt[order[cells - 1]] + 1 : insideMm;
+    const high = cells < count ? terrain.opensAt[order[cells]] + 1 : outsideMm;
+    const a = steps[cells - 1] ?? 0;
+    const b = steps[cells] ?? maxStep;
+    const pool = step === maxStep ? outsideMm : Math.round(low + (high - low) * (step - a) / (b - a));
+    const depth = new Uint16Array(cols * rows);
+    let sumMm = 0;
+    for (let k = 0; k < cells; k++) {
+      const i = order[k];
+      const slope = terrain.ramp[i] / 1000;
+      const ground = slope ? insideMm + slope * (crestMm - insideMm) : terrain.ground[i];
+      const surface = pool + slope * (outsideMm - pool);
+      depth[i] = Math.round(surface - ground);
+      sumMm += depth[i];
+    }
+    return {
+      cols, rows, order, cells, depth, steps, step, maxStep, streetDepthMm, headMm, crestMm,
+      area: cells * CELL_M2, volume: sumMm * CELL_M2 / 1000,
+      groundAt: (point) => {
+        const i = indexOf(point);
+        const map = terrain ??= makeTerrain();
+        return map.ramp[i] ? insideMm + Math.round(map.ramp[i] / 1000 * (crestMm - insideMm)) : map.ground[i];
+      },
+      depthAt: (point) => depth[indexOf(point)],
+    };
+  }
+  return { headMm, frame };
+}
+
+// Public station data describes the canal only. Never infer the gate water level from it.
 export function stationLevels(station) {
   if (station?.dataStatus !== "fresh" || station.online === false || station.unit !== "m"
     || station.verticalDatum !== "MSL" || !Number.isFinite(station.bank) || !Number.isFinite(station.waterLevel)) return null;

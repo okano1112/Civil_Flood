@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CAMPUS, CAMPUS_POINTS, campusFlood, parseLevelCm, stationLevels } from "../src/simulation/campusFlood.js";
+import {
+  CAMPUS, CAMPUS_POINTS, CELL_M2, campusFlood, parseLevelCm, parseStreetMm, stationLevels,
+} from "../src/simulation/campusFlood.js";
+import { FLOORS_MM, FRONT_GATE, GATE_RISE_MM, SPOTS } from "../src/simulation/campusSurvey.js";
 
 const station = {
   dataStatus: "fresh", online: true, bank: 0.8, waterLevel: 0.95, unit: "m", verticalDatum: "MSL",
@@ -23,49 +26,90 @@ test("ค่าสาธิตเป็นเมตร ทศนิยมไม�
     assert.equal(parseLevelCm(invalid), null);
   }
   const dry = Object.freeze({ ...station, waterLevel: 0.16 });
-  const real = stationLevels(dry);
-  const trial = campusFlood(parseLevelCm("0.95") - real.bankCm);
-  assert.ok(trial.volume > 0);
-  assert.equal(campusFlood(stationLevels(dry).stageCm).volume, 0);
+  assert.equal(parseLevelCm("0.95") - stationLevels(dry).bankCm, 15);
+  assert.equal(stationLevels(dry).stageCm, -64);
 });
 
-test("ระดับไม่เกินขอบไม่มีน้ำไหลเข้า ค่าที่ขาดหายไม่ให้ผลว่าพื้นแห้ง", () => {
-  for (const level of [-40, 0]) {
-    const result = campusFlood(level);
+test("ความลึกบนถนนรับหน่วยเซนติเมตร ทศนิยมหนึ่งตำแหน่ง แปลงเป็นมิลลิเมตร", () => {
+  for (const [text, mm] of [["0", 0], [".1", 1], ["24.8", 248], ["30", 300], ["100", 1000]]) {
+    assert.equal(parseStreetMm(text), mm);
+  }
+  for (const bad of ["", " ", "-0.1", "24.81", "100.1", "1e1", "15cm", null, 15]) {
+    assert.equal(parseStreetMm(bad), null);
+  }
+  for (const bad of [null, "", NaN, undefined, Infinity, -1, 0.5, 1001]) assert.equal(campusFlood(bad), null);
+  for (const bad of [null, NaN, 1020, 1269.5, 2022]) assert.equal(campusFlood(300, bad), null);
+});
+
+test("น้ำต้องสูงเกินสันประตูหน้าใกล้อาคาร 2 จึงไหลเข้า แม้ถนนด้านในต่ำกว่า", () => {
+  assert.equal(GATE_RISE_MM, 248);
+  for (const level of [0, 247, 248]) {
+    const result = campusFlood(level).frame();
     assert.equal(result.area, 0);
     assert.equal(result.volume, 0);
     assert.equal(result.depthAt(CAMPUS.inlet), 0);
+    assert.equal(result.depthAt(FRONT_GATE.inside), 0);
   }
-  for (const missing of [null, "", NaN, undefined, Infinity]) assert.equal(campusFlood(missing), null);
+  const trial = campusFlood(249);
+  assert.equal(trial.frame(0).depthAt(CAMPUS.inlet), 1);
+  assert.equal(trial.frame(0).depthAt(FRONT_GATE.inside), 0);
+  assert.equal(trial.frame(0.05).depthAt([1146, 834]), 0);
+  assert.equal(trial.frame().groundAt(FRONT_GATE.inlet), 1269);
+  assert.equal(trial.frame().groundAt(FRONT_GATE.inside), 907);
+  assert.equal(trial.frame().depthAt(FRONT_GATE.inside), 1270 - 907);
+  assert.equal(campusFlood(249, 1270).frame().cells, 0);
+  assert.equal(campusFlood(250, 1270).frame().depthAt(CAMPUS.inlet), 1);
 });
 
-test("ทุกช่องที่มีน้ำเชื่อมถึงทางเข้า น้ำเว้นหลังคา บ่อ และพื้นที่นอกผัง", () => {
-  let lastArea = 0;
-  let lastVolume = 0;
-  for (const stage of [1, 15, 25, 40, 120]) {
-    const flood = campusFlood(stage);
-    const { reached, cols, depth, area, volume } = flood;
-    assert.equal(flood.depthAt(CAMPUS.inlet), stage);
-    assert.ok(area >= lastArea && volume > lastVolume);
-    lastArea = area;
-    lastVolume = volume;
-    let wet = 0;
-    let total = 0;
-    for (let i = 0; i < depth.length; i++) {
-      if (!depth[i]) continue;
-      wet++;
-      total += depth[i] / 100;
-      assert.ok(depth[i] <= stage && reached[i] > 0);
-      if (reached[i] === 1) continue;
-      assert.ok([i-1,i+1,i-cols,i+cols].some((n) => reached[n] === reached[i] - 1));
-    }
-    assert.equal(wet, area);
-    assert.ok(Math.abs(volume - total) < 1e-6);
-    assert.equal(flood.depthAt([1270,790]), 0);
-    assert.equal(flood.depthAt([80,60]), 0);
-    for (const { roof, point } of CAMPUS_POINTS) {
-      assert.equal(flood.depthAt(roof), 0);
-      if (stage === 40) assert.ok(flood.depthAt(point) > 0);
+test("ระดับสะสมตรงกับจุดถนนและลานจอดตามแบบ แยกพื้นชั้น 1 จากพื้นนอกอาคาร", () => {
+  const { roof, point } = CAMPUS_POINTS.find(({ id }) => id === 2);
+  const trial = campusFlood(310).frame();
+  assert.deepEqual(FLOORS_MM[2], [1331]);
+  assert.equal(trial.depthAt(point), 1331 - 907);
+  assert.equal(trial.depthAt(roof), 0);
+  assert.equal(trial.depthAt([1150, 746]), 1331 - 855); // ถนนเลียบสระ
+  assert.equal(trial.depthAt([1098, 706]), 1331 - 958); // แยกเข้าลาน 8/1
+  assert.equal(trial.depthAt([1174, 686]), 0); // ที่จอดรถระดับ 1.413 ม.
+  const high = campusFlood(1000).frame();
+  for (const [x, y, mm] of SPOTS) assert.equal(high.depthAt([x, y]), 2021 - mm, `จุด ${x},${y}`);
+});
+
+test("น้ำผ่านถนนด้านในแล้วถึงจุดต่ำเลียบสระก่อนแยกเข้าลาน 8/1", () => {
+  const { cols, order, cells } = campusFlood(300).frame();
+  const arrival = ([x, y]) => order.indexOf(Math.floor(y / CAMPUS.cell) * cols + Math.floor(x / CAMPUS.cell));
+  const entrance = arrival(FRONT_GATE.inside);
+  const pondRoad = arrival([1150, 746]);
+  const parking = arrival([1098, 706]);
+  assert.equal(arrival(FRONT_GATE.inlet), 0);
+  assert.ok(0 < entrance && entrance < pondRoad && pondRoad < parking && parking < cells);
+});
+
+test("น้ำไหลต่อเนื่องจากประตูสี่ทิศ เว้นอาคารและสระ พื้นที่และปริมาตรถูกต้องระหว่างเล่น", () => {
+  for (const street of [249, 300, 1000]) {
+    const trial = campusFlood(street);
+    let lastVolume = 0;
+    for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+      const flood = trial.frame(progress);
+      const { cols, cells, order, depth, area, volume } = flood;
+      assert.equal(flood.depthAt(CAMPUS.inlet), street - 248);
+      assert.ok(volume > lastVolume);
+      lastVolume = volume;
+      const seen = new Set();
+      for (let k = 0; k < cells; k++) {
+        const i = order[k];
+        assert.ok(depth[i] > 0 && !seen.has(i));
+        if (k) assert.ok([i - 1, i + 1, i - cols, i + cols].some((n) => seen.has(n)));
+        seen.add(i);
+      }
+      assert.equal(area, depth.filter(Boolean).length * CELL_M2);
+      const sumMm = depth.reduce((sum, mm) => sum + mm, 0);
+      assert.ok(Math.abs(volume - sumMm / 1000 * CELL_M2) < 1e-6);
+      assert.equal(flood.depthAt([1270, 790]), 0);
+      assert.equal(flood.depthAt([80, 60]), 0);
+      for (const { roof, point } of CAMPUS_POINTS) {
+        assert.equal(flood.depthAt(roof), 0);
+        if (street === 1000 && progress === 1) assert.ok(flood.depthAt(point) > 0);
+      }
     }
   }
 });
