@@ -15,7 +15,9 @@ Vercel Hobby จำกัด 12 Functions ต่อ deployment สำหรั�
 
 ### ตรวจสิทธิ์หน้าจำลอง
 
-ระบบใช้ [การตั้งค่าผู้ดูแลเดิม](ADMIN_SETUP.md) และ Function `api/simulation.js` ใน deployment เดียวกับหน้าเว็บ ตรวจว่า `ADMIN_ORIGIN` และ URL สำหรับรับผลการล็อกอินตรงกับโฮสต์ที่ทดสอบก่อนเปิด `ADMIN_REQUIRE_LOGIN=true`
+สำหรับการนำเสนออย่างเดียว ให้ตั้ง [รหัสเฉพาะหน้าจำลอง](CAMPUS_FLOOD.md#ตั้งรหัสเฉพาะสำหรับนำเสนอ) แล้วทดลองเข้าที่ `/admin` ได้โดยไม่ต้องเปิดระบบ Google
+
+สำหรับ Google ระบบใช้ [การตั้งค่าผู้ดูแลเดิม](ADMIN_SETUP.md) และ Function `api/simulation.js` ใน deployment เดียวกับหน้าเว็บ ตรวจว่า `ADMIN_ORIGIN` และ URL สำหรับรับผลการล็อกอินตรงกับโฮสต์ที่ทดสอบก่อนเปิด `ADMIN_REQUIRE_LOGIN=true`
 
 1. เปิดหน้าต่างส่วนตัว ตรวจว่า `/water` เปิดได้และไม่มีเมนู **จำลองน้ำท่วม SPU** ทั้งบนเดสก์ท็อปและมือถือ
 2. เมื่อระบบผู้ดูแลพร้อม ให้เปิด `/simulation` และ `/api/simulation?view=page` โดยยังไม่ล็อกอิน ทั้งสองลิงก์ควรพาไป `/admin` ส่วน `GET /api/simulation` ควรตอบ `401` หากยังตั้งค่าผู้ดูแลไม่ครบ API จะตอบ `503`

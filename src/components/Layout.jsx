@@ -65,7 +65,7 @@ function Brand() {
 
 export function Layout({ children }) {
   const { pathname } = useLocation();
-  const { user } = useAdminSession({ menuOnly: true });
+  const { canSimulate } = useAdminSession("menu");
   const compact = useSyncExternalStore(subscribeToNavigationSize, isCompactNavigation);
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
@@ -74,13 +74,13 @@ export function Layout({ children }) {
       <a className="skip-link" href="#main-content">ข้ามไปยังเนื้อหา</a>
       <aside className="sidebar">
         <Brand />
-        <Navigation showSimulation={Boolean(user)} />
+        <Navigation showSimulation={canSimulate} />
       </aside>
       <div className="workspace">
         <header className="topbar">
           {compact && (
             <Sheet trigger={<Button className="icon-button" aria-label="เปิดเมนู"><Menu size={22} /></Button>}>
-              <Navigation drawer showSimulation={Boolean(user)} />
+              <Navigation drawer showSimulation={canSimulate} />
             </Sheet>
           )}
           <span className="mobile-brand"><Brand /></span>

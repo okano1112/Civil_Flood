@@ -20,16 +20,17 @@ const AdminPage = lazy(() => import("@/pages/AdminPage"));
 const client = new QueryClient();
 
 function RequireAdmin({ children }) {
-  const { session, checking, user } = useAdminSession();
+  const { session, simulationSession, checking, canSimulate } = useAdminSession("simulation");
   if (checking) return <Loading title="กำลังตรวจสอบสิทธิ์" />;
-  if (session.isError) {
+  if (canSimulate) return children;
+  if (session.isError && simulationSession.isError) {
     return (
-      <EmptyState error title="ตรวจสอบสิทธิ์ไม่สำเร็จ" retry={() => session.refetch()}>
+      <EmptyState error title="ตรวจสอบสิทธิ์ไม่สำเร็จ" retry={() => Promise.all([session.refetch(), simulationSession.refetch()])}>
         <Link className="text-link" to="/admin">เปิดหน้าจัดการระบบ</Link>
       </EmptyState>
     );
   }
-  return user ? children : <Navigate to="/admin" replace />;
+  return <Navigate to="/admin" replace />;
 }
 
 createRoot(document.getElementById("root")).render(

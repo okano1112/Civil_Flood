@@ -35,8 +35,9 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 
 ### จำลองน้ำล้น
 
-เข้าสู่ระบบด้วย Google ที่ `/admin` ด้วยบัญชีที่ได้รับสิทธิ์ แล้วเปิดลิงก์ในเบราว์เซอร์เดียวกัน เซิร์ฟเวอร์ตรวจคุกกี้และสิทธิ์ปัจจุบันทุกครั้ง
+ที่ `/admin` ให้ใช้รหัสเฉพาะหน้าจำลองหรือบัญชี Google ที่ได้รับสิทธิ์ แล้วเปิดลิงก์ในเบราว์เซอร์เดียวกัน เซิร์ฟเวอร์ตรวจคุกกี้และสิทธิ์ปัจจุบันทุกครั้ง
 
+- `GET /api/simulation?action=session` ตรวจเฉพาะการตั้งค่าและสถานะสิทธิ์นำเสนอ `POST /api/simulation?action=login` รับ JSON ที่มี `password` เพียงฟิลด์เดียว และ `POST /api/simulation?action=logout` ออกจากระบบ ทั้งสองคำขอ POST ต้องมาจาก origin ของเว็บไซต์
 - `/api/simulation?view=page&stage=15&sensor=20` ตอบ `302` ไปยัง `/simulation?stage=15&sensor=20` เพื่อเปิด [หน้าจำลองน้ำท่วม SPU](CAMPUS_FLOOD.md)
 - `/api/simulation?stage=15&sensor=20` คืนผลเปรียบเทียบระดับน้ำกับขอบคลองในรูป JSON มี `overflow: true`, `overflowCm: 15` และ `simulation: true` โดยส่งค่า `sensor` ที่ระบุกลับใน `sensorCm` แยกจากการคำนวณน้ำล้น
 - หากละพารามิเตอร์ API ใช้ `stage=-15` เทียบขอบสมมติ 0 ซม. และ `sensor=0`

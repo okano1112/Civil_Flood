@@ -116,4 +116,3 @@ export function useAdminSession(scope = "admin") {
     canSimulate,
   };
 }
-

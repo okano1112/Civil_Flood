@@ -6,6 +6,10 @@ import { createApiRouter } from "./server/api-router.js";
 
 function registerApiMiddleware(server, localSimulation = false) {
   const env = { ...loadEnv(server.config.mode, server.config.envDir, ""), ...process.env };
+  if (!localSimulation && !env.SIMULATION_ORIGIN) {
+    const { host = "localhost", port = 4173 } = server.config.preview;
+    if (["localhost", "127.0.0.1"].includes(host)) env.SIMULATION_ORIGIN = `http://${host}:${port}`;
+  }
   server.middlewares.use(createApiRouter({ env, localSimulation }));
 }
 

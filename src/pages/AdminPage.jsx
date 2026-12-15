@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Download, FlaskConical, History, LogOut, Printer, Send, Users, Waves } from "lucide-react";
 import { EmptyState, Loading, PageHeading, Panel } from "@/components/Monitoring";
 import { Button } from "@/components/ui/button";
 import { HISTORY_RANGES } from "@/config";
-import { adminJson, adminResponse, adminUrl, logoutAdmin, useAdminSession } from "@/data/admin";
+import { adminJson, adminResponse, adminUrl, loginSimulation, logoutAdmin, useAdminSession } from "@/data/admin";
 import { elevationUnit, formatDate, formatNumber, timestampMs } from "@/lib/format";
 import { BroadcastConfirmation, FlexPayload } from "../../simulation-test/SimulationTestPage.jsx";
 import "./admin.css";
@@ -494,9 +494,47 @@ function LineSettings() {
   );
 }
 
+function PresentationLogin() {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    const input = event.currentTarget.elements.password;
+    setBusy(true);
+    setMessage("");
+    try {
+      await loginSimulation(client, input.value);
+      navigate("/simulation", { replace: true });
+    } catch (error) {
+      setMessage(error.status === 401 ? "รหัสผ่านไม่ถูกต้อง กรุณาลองอีกครั้ง"
+        : error.status === 429 ? "ลองหลายครั้งเกินไป กรุณารอ 1 นาที" : "เข้าสู่ระบบไม่ได้ กรุณาลองอีกครั้ง");
+    } finally {
+      input.value = "";
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel className="admin-sign-in" title="จำลองน้ำท่วม SPU">
+      <p>สำหรับผู้พัฒนาและผู้นำเสนอ ใช้งานได้ 2 ชั่วโมง</p>
+      <form className="admin-presentation" method="post" onSubmit={submit}>
+        <label htmlFor="presentation-pass">รหัสผู้ดูแลหน้าจำลอง</label>
+        <input type="password" name="password" id="presentation-pass" autoComplete="current-password" required maxLength={256} disabled={busy} />
+        {message && <p className="admin-error" role="alert">{message}</p>}
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? "กำลังตรวจสอบ…" : "เข้าสู่หน้าจำลอง"}</Button>
+      </form>
+    </Panel>
+  );
+}
+
 export default function AdminPage() {
   const [params] = useSearchParams();
-  const { session, checking, user } = useAdminSession();
+  const { session, checking, user, simulationSession, presenter } = useAdminSession();
+  const hasPassword = simulationSession.isSuccess && simulationSession.data?.configured === true;
   const queryClient = useQueryClient();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -507,7 +545,7 @@ export default function AdminPage() {
     setLoggingOut(true);
     setLogoutError("");
     try {
-      await logoutAdmin(queryClient);
+      await logoutAdmin(queryClient, { user, presenter });
     } catch (error) {
       setLogoutError(error.message);
     } finally {
@@ -518,13 +556,21 @@ export default function AdminPage() {
   if (checking) return <Loading title="กำลังตรวจสอบสิทธิ์" />;
   return (
     <div className="page-stack admin-page">
-      <PageHeading title="จัดการ BimClub" action={user && (
+      <PageHeading title="จัดการ BimClub" action={(user || presenter) && (
         <Button onClick={logout} disabled={loggingOut}><LogOut size={17} aria-hidden="true" /> ออกจากระบบ</Button>
       )}>
         {user && <span>{user.email} · {roleLabels[user.role]}</span>}
       </PageHeading>
       {logoutError && <p className="admin-error" role="alert">{logoutError}</p>}
-      {session.isError && [404, 503].includes(session.error.status) ? (
+      {!user && presenter && (
+        <Panel className="admin-sign-in" title="ผู้ดูแลหน้าจำลอง">
+          <p>สิทธิ์สำหรับนำเสนอเท่านั้น</p>
+          <Link className="button button-primary" to="/simulation">จำลองน้ำท่วม SPU</Link>
+        </Panel>
+      )}
+      {!user && hasPassword && !presenter && <PresentationLogin />}
+      {simulationSession.isError && !user && <RequestNotice query={simulationSession} loading="กำลังตรวจสอบสิทธิ์หน้าจำลอง" />}
+      {hasPassword && session.error?.status === 503 ? null : session.isError && [404, 503].includes(session.error.status) ? (
         <Panel className="admin-sign-in" title="ระบบผู้ดูแลยังไม่พร้อม">
           <p role="alert">{session.error.status === 404 ? "เว็บรุ่นนี้ยังไม่มี API สำหรับผู้ดูแล" : session.error.message}</p>
           <Link className="text-link" to="/simulation-test">ดูตัวอย่างการ์ดทดสอบ LINE</Link>
