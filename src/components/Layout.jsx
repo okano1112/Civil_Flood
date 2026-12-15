@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { Activity, ChartNoAxesCombined, CloudRain, FlaskConical, LayoutGrid, MapPin, Menu, Settings, Waves, Wind } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { APP_NAME } from "@/config";
+import { useAdminSession } from "@/data/admin";
 import { Button } from "./ui/button";
 import { Sheet, SheetClose } from "./ui/sheet";
 
@@ -14,8 +15,7 @@ const liveLinks = [
   { to: "/rainfall", label: "ปริมาณฝน", icon: CloudRain },
   { to: "/wind", label: "แผนที่ลม", icon: Wind },
 ];
-const simulationLink = { to: "/simulation", label: "จำลองน้ำล้น", icon: FlaskConical };
-const showSimulationMenu = import.meta.env.DEV || import.meta.env.VITE_SHOW_SIMULATION_MENU === "true";
+const simulationLink = { to: "/simulation", label: "จำลองน้ำท่วม SPU", icon: FlaskConical };
 const compactNavigation = "(max-width: 66rem)";
 
 function subscribeToNavigationSize(onChange) {
@@ -38,18 +38,15 @@ function NavItem({ item, drawer }) {
   return drawer ? <SheetClose asChild>{link}</SheetClose> : link;
 }
 
-function Navigation({ drawer = false }) {
+function Navigation({ drawer = false, showSimulation }) {
   return (
     <nav className="navigation" aria-label={drawer ? "เมนูด้านข้าง" : "เมนูหลัก"}>
       <p className="nav-heading">ติดตามสถานการณ์</p>
       {liveLinks.map((item) => <NavItem key={item.to} item={item} drawer={drawer} />)}
-      {showSimulationMenu && (
+      {showSimulation && (
         <>
           <p className="nav-heading nav-heading-secondary">เครื่องมือ</p>
           <NavItem item={simulationLink} drawer={drawer} />
-          {import.meta.env.DEV && (
-            <NavItem item={{ to: "/simulation-test", label: "ทดสอบการจำลอง", icon: FlaskConical }} drawer={drawer} />
-          )}
         </>
       )}
       <NavItem item={{ to: "/admin", label: "จัดการระบบ", icon: Settings }} drawer={drawer} />
@@ -68,6 +65,7 @@ function Brand() {
 
 export function Layout({ children }) {
   const { pathname } = useLocation();
+  const { user } = useAdminSession({ menuOnly: true });
   const compact = useSyncExternalStore(subscribeToNavigationSize, isCompactNavigation);
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
@@ -76,13 +74,13 @@ export function Layout({ children }) {
       <a className="skip-link" href="#main-content">ข้ามไปยังเนื้อหา</a>
       <aside className="sidebar">
         <Brand />
-        <Navigation />
+        <Navigation showSimulation={Boolean(user)} />
       </aside>
       <div className="workspace">
         <header className="topbar">
           {compact && (
             <Sheet trigger={<Button className="icon-button" aria-label="เปิดเมนู"><Menu size={22} /></Button>}>
-              <Navigation drawer />
+              <Navigation drawer showSimulation={Boolean(user)} />
             </Sheet>
           )}
           <span className="mobile-brand"><Brand /></span>

@@ -3,8 +3,8 @@ import { buildAdminPreview } from "./preview.js";
 import { createLineSender, permitsLineDelivery } from "../line.js";
 import { getMonitoringService } from "../monitoring.js";
 import { HISTORY_HOURS } from "../providers/popnix.js";
-import { createAdminAuth } from "./auth.js";
-import { createAdminStore, normalizeAdminEmail } from "./store.js";
+import { createAdminAccess } from "./access.js";
+import { normalizeAdminEmail } from "./store.js";
 
 export const ADMIN_PATH = "/api/admin";
 const PAGE_SIZE = 50;
@@ -106,13 +106,11 @@ function lineOutcome(result) {
 
 export function createAdminApi({
   env = process.env, request, requestLine, now = Date.now, getHistory, getWater,
-  store = createAdminStore({ env, request }), auth,
+  store: customStore, auth: customAuth,
 } = {}) {
-  const ownerEmail = normalizeAdminEmail(env.ADMIN_OWNER_EMAIL);
-  auth ??= createAdminAuth({
-    env, request, now, findMember: async (email) => email === ownerEmail ? "owner" : store.findMember(email),
+  const { configured, auth, store, ownerEmail } = createAdminAccess({
+    env, request, now, store: customStore, auth: customAuth,
   });
-  const configured = Boolean(env.ADMIN_REQUIRE_LOGIN === "true" && store.configured && auth.configured && ownerEmail);
   const testEnabled = env.LINE_TEST_BROADCAST_ENABLED === "true";
   const liveEnabled = env.LINE_LIVE_BROADCAST_ENABLED === "true";
   const sender = configured && permitsLineDelivery(env) && (testEnabled || liveEnabled)

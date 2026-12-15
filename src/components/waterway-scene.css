@@ -39,42 +39,24 @@
   border-radius: var(--radius);
   --sky-top: #101d37;
   --sky-bottom: #52798a;
-  --sun: #fff0ce;
-  --far: #334c61;
-  --facade: #c1cdd0;
-  --side: #667b88;
-  --glass: #243d50;
-  --rooflight: #d5d9d8;
-  --window: #f4d69a;
   --tree: #315c55;
   --tree2: #426c5d;
-  --roof: #4e5359;
   --pavement: #929a98;
-  --rail: #b1bfc2;
   --wall-top: #667a80;
-  --water-top: #4eb1c1;
-  --water-middle: #246a89;
-  --water-front: #96e5eb;
+  --water-top: #25475f;
+  --water-middle: #103254;
+  --water-front: #3b6d82;
 }
 .waterway-drawing[data-day="true"] {
   --sky-top: #7ab5d5;
   --sky-bottom: #e1edf0;
-  --sun: #fff3be;
-  --far: #9db5be;
-  --facade: #f4f3eb;
-  --side: #a6b6bf;
-  --glass: #527e98;
-  --rooflight: #fff9e8;
-  --window: #91b9cf;
   --tree: #43866a;
   --tree2: #75a47b;
-  --roof: #596b70;
   --pavement: #c4c8bc;
-  --rail: #f2f2e8;
   --wall-top: #9da59d;
-  --water-top: #6ab9c4;
-  --water-middle: #37869b;
-  --water-front: #b5eaed;
+  --water-top: #508f95;
+  --water-middle: #26647a;
+  --water-front: #9fc7bd;
 }
 .waterway-drawing[data-raining="true"] {
   --sky-top: #1a2b41;
@@ -84,15 +66,29 @@
   --sky-top: #657e93;
   --sky-bottom: #b3c6cf;
 }
+.waterway-drawing[data-canal="false"][data-raining="true"] :is(image, .river-quay) {
+  filter: saturate(.54) brightness(.76);
+}
+.waterway-drawing[data-canal="false"][data-raining="true"][data-day="true"] {
+  --water-top: #52747c;
+  --water-middle: #284b64;
+  --water-front: #8dadb3;
+}
 .waterway-tick { fill: #e0eff5; font-size: 18px; font-variant-numeric: tabular-nums; }
 .waterway-surface { transform: translateY(var(--water-y)); }
 .waterway-wave { animation: waterway-current 9s linear infinite paused; }
 .waterway-wave-back { animation-direction: reverse; }
 .waterway-wave-front { opacity: 0.55; animation-duration: 6s; animation-delay: -1.2s; }
 .waterway-flow { --current-travel: -240px; animation: waterway-current 6s linear infinite paused; }
-.waterway-glints { fill: none; stroke: #c1edf8; stroke-opacity: 0.62; stroke-width: 2.3; stroke-linecap: round; }
+.waterway-glints { fill: none; stroke: #c1edf8; stroke-opacity: 0.44; stroke-width: 2.3; stroke-linecap: round; }
+.waterway-drawing[data-canal="false"] .waterway-glints { stroke-opacity: .27; stroke-width: 1.7; }
+.river-boat { transform-origin: 136px 0; animation: river-boat-rock 4.3s ease-in-out infinite paused; }
+@keyframes river-boat-rock {
+  0%, 100% { transform: translateY(1.8px) rotate(-.42deg); }
+  50% { transform: translateY(-1.8px) rotate(.42deg); }
+}
 .waterway-drawing[data-moving="true"] .waterway-surface { transition: transform 0.8s ease; }
-.waterway-drawing[data-moving="true"] :is(.waterway-wave, .waterway-flow, .water-scene-rain-drop, .water-scene-rain-ring) {
+.waterway-drawing[data-moving="true"] :is(.waterway-wave, .waterway-flow, .river-boat, .water-scene-rain-drop, .water-scene-rain-ring) {
   animation-play-state: running;
 }
 @keyframes waterway-current { to { transform: translateX(var(--current-travel)); } }
@@ -131,7 +127,7 @@
   .waterway-tick { font-size: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .waterway-drawing :is(.waterway-wave, .waterway-flow) { animation: none; }
+  .waterway-drawing :is(.waterway-wave, .waterway-flow, .river-boat) { animation: none; }
   .waterway-drawing[data-moving="true"] .waterway-surface { transition: none; }
   .waterway-controls .waterway-motion-control { display: none; }
 }
@@ -152,8 +148,7 @@
   --pavement: #eadcc3;
   --tree: #375f34;
 }
-.waterway-drawing[data-canal="true"] .waterway-glints { stroke-opacity: .44; }
-.canal-levels { font-size: 26px; font-variant-numeric: tabular-nums; font-weight: 680; }
+.waterway-levels { font-size: 26px; font-variant-numeric: tabular-nums; font-weight: 680; }
 @media (max-width: 42rem) {
-  .canal-levels { font-size: 33px; }
+  .waterway-levels { font-size: 33px; }
 }

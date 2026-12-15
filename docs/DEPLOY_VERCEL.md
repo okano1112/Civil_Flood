@@ -13,7 +13,13 @@
 
 Vercel Hobby จำกัด 12 Functions ต่อ deployment สำหรับโปรเจกต์ Vite ที่ใช้ `api/` โดยตรง เส้นทางข้อมูลตรวจวัดทั้งหกใช้ rewrite ไปที่ [`api/monitoring.js`](../api/monitoring.js) เพื่อคง URL เดิม เวอร์ชันที่รวม API ทดสอบ LINE และจำลองน้ำล้นใช้ 12 Functions [ข้อจำกัด Vercel Functions](https://vercel.com/docs/functions/runtimes#functions-created-per-deployment)
 
-ระหว่างทดสอบแบบจำลองบนเว็บ ให้เว้น `VITE_SHOW_SIMULATION_MENU` หรือตั้ง `false` แล้วตรวจว่าเมนู **จำลองน้ำล้น** ถูกซ่อนทั้งบนเดสก์ท็อปและมือถือ เปิดลิงก์ตรง `/api/simulation?view=page&stage=15&sensor=20` แล้วกด **เปิดผล JSON** เพื่อตรวจค่าที่ตรงกับหน้าเว็บ เมื่อพร้อมแสดงเมนูบนเว็บจริง ให้ตั้ง `VITE_SHOW_SIMULATION_MENU=true` ใน Production แล้ว deploy ใหม่
+### ตรวจสิทธิ์หน้าจำลอง
+
+ระบบใช้ [การตั้งค่าผู้ดูแลเดิม](ADMIN_SETUP.md) และ Function `api/simulation.js` ใน deployment เดียวกับหน้าเว็บ ตรวจว่า `ADMIN_ORIGIN` และ URL สำหรับรับผลการล็อกอินตรงกับโฮสต์ที่ทดสอบก่อนเปิด `ADMIN_REQUIRE_LOGIN=true`
+
+1. เปิดหน้าต่างส่วนตัว ตรวจว่า `/water` เปิดได้และไม่มีเมนู **จำลองน้ำท่วม SPU** ทั้งบนเดสก์ท็อปและมือถือ
+2. เมื่อระบบผู้ดูแลพร้อม ให้เปิด `/simulation` และ `/api/simulation?view=page` โดยยังไม่ล็อกอิน ทั้งสองลิงก์ควรพาไป `/admin` ส่วน `GET /api/simulation` ควรตอบ `401` หากยังตั้งค่าผู้ดูแลไม่ครบ API จะตอบ `503`
+3. เข้าสู่ระบบด้วย Google จาก `/admin` ด้วยบัญชีที่ได้รับสิทธิ์ เลือก **จำลองน้ำท่วม SPU** แล้วลอง [ปรับค่าจำลอง](CAMPUS_FLOOD.md) จากนั้นออกจากระบบและตรวจว่าเมนูหายไป
 
 ## ใช้ Oracle เป็น backend
 

@@ -2,7 +2,7 @@
 
 ## สถานะก่อนส่งมอบ
 
-Flood SPU เป็น dashboard สาธารณะสำหรับอ่านระดับน้ำและฝน ผู้ชมเปิดหน้าเว็บได้โดยไม่ต้องสร้างบัญชี มีไฟล์ SQL เตรียมให้ผู้ดูแลนำ CSV กรณีจำลองเข้า Supabase ได้ ส่วนแอปยังไม่มีฐาน Supabase ที่เชื่อมระหว่างรัน การแจ้งเตือน LINE ใช้ `LINE_ALERT_API_KEY` ยืนยันผู้เรียก และใช้ Channel access token สำหรับส่งข้อความ ค่าเริ่มต้นปิดการแจ้งเตือนอัตโนมัติและปิด BMA Direct [สถาปัตยกรรม](ARCHITECTURE.md) · [ตัวแปรตัวอย่าง](../.env.example)
+Flood SPU เป็น dashboard สาธารณะสำหรับอ่านระดับน้ำและฝน ผู้ชมเปิด `/water` ได้โดยไม่ต้องสร้างบัญชี ส่วน `/simulation` และ `/api/simulation` ใช้สิทธิ์ผู้ดูแลจาก [ระบบ Google OAuth และ Supabase](ADMIN_SETUP.md) เดียวกับ `/admin` มีไฟล์ SQL เตรียมให้ผู้ดูแลนำ CSV กรณีจำลองเข้า Supabase ได้ เมื่อเปิดระบบผู้ดูแล ให้ส่ง LINE ผ่านหน้าจัดการตามสิทธิ์ ค่าเริ่มต้นปิดการแจ้งเตือนอัตโนมัติและปิด BMA Direct [สถาปัตยกรรม](ARCHITECTURE.md) · [ตัวแปรตัวอย่าง](../.env.example)
 
 เมื่อตรวจวันที่ 9 ธันวาคม 2569 `main` และ `origin/main` ในเครื่องชี้ที่ `1735140` ส่วนงาน refactor และไฟล์คู่มือใหม่ยังอยู่ใน working tree การ clone จาก GitHub จึงยังไม่ได้โค้ดชุดนี้ ให้บันทึก commit hash ของรุ่นรับมอบหลังตรวจ diff และรวมไฟล์ใหม่ใน branch ที่ได้รับอนุมัติ การเพิ่มสิทธิ์ GitHub, Vercel หรือบริการอื่นต้องตรวจจากหน้าเจ้าของบริการของโครงการ [ผลทดสอบและรายการไฟล์](TEST_REPORT.md)
 
@@ -48,7 +48,7 @@ Flood SPU เป็น dashboard สาธารณะสำหรับอ่�
    npm start
    ```
 
-2. เปิด `http://127.0.0.1:4173` และทดสอบ direct URL `/water`, `/history`, `/river` และ `/map` ตรวจ `/api/dashboard` และ `/api/system/status` ว่าเป็น JSON ลอง preset ทั้งสามใน `/simulation` บันทึกสองกรณี แล้วส่งออก CSV และนำเข้าที่ Supabase Project ทดลองของเพื่อน ถ้าใช้ฐานข้อมูลส่วนนี้ [สัญญา API](API_REFERENCE.md) · [เตรียม Supabase](SUPABASE_SETUP.md)
+2. เปิด `http://127.0.0.1:4173` และทดสอบ direct URL `/water`, `/history`, `/river` และ `/map` ตรวจ `/api/dashboard` และ `/api/system/status` ว่าเป็น JSON บนโฮสต์ที่ตั้งค่าระบบผู้ดูแลแล้ว ให้ตรวจว่าเมื่อเปิด `/simulation` โดยยังไม่ล็อกอิน ระบบพาไป `/admin` จากนั้นเข้าสู่ระบบด้วย Google ด้วยบัญชีของผู้รับ เลือก **จำลองน้ำท่วม SPU** แล้ว [ทดลองปรับระดับน้ำ](CAMPUS_FLOOD.md) ตรวจว่า `/water` ยังแสดงข้อมูลจริง หากใช้ฐานข้อมูลกรณีจำลอง ให้ทดลองนำเข้า CSV ที่ Supabase Project สำหรับทดสอบ [สัญญา API](API_REFERENCE.md) · [เตรียม Supabase](SUPABASE_SETUP.md)
 3. ใช้ staging หรือ Vercel Preview ที่ได้รับอนุญาต ตรวจ Git commit, branch, runtime logs, HTTP routing, cache headers และการเข้าถึงของผู้รับ หากใช้ Oracle ให้ตรวจการ restart และกู้ข้อมูลแบบ dry run หากใช้ LINE ให้ทดสอบคำขอไม่มีคีย์ การตรวจแบบ dry run และจังหวะ scheduler โดยปิดการส่งจริง การส่ง LINE จริงมีรอบอนุมัติแยกต่างหาก [คู่มือ LINE](LINE_ALERT_SETUP.md)
 4. ให้ผู้รับบันทึกวันตรวจ ชื่อผู้ทดสอบ commit hash, URL ที่ใช้ตรวจ, ผล build/test, จุด rollback และงานที่ยังค้างไว้ในรายการส่วนตัวของทีม เมื่อผู้รับยืนยันสิทธิ์และการกู้คืนได้แล้ว จึงนัดหมายการเปลี่ยน production หรือถอนสิทธิ์ผู้ดูแลเดิมตามที่อนุมัติ [รายการก่อน production](TEST_REPORT.md#ตรวจความพร้อมก่อน-production)
 

@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import test from "node:test";
+import { createApiRouter } from "../server/api-router.js";
 
-async function callHandler(file, url, { method = "GET", headers = {}, body } = {}) {
+async function callHandler(file, url, options) {
   const { default: handler } = await import(`../api/${file}.js`);
+  return invoke(handler, url, options);
+}
+
+async function invoke(handler, url, { method = "GET", headers = {}, body } = {}) {
   const request = body ? Readable.from([Buffer.from(body)]) : {};
   Object.assign(request, { url, method, headers });
   const result = {};
@@ -28,6 +34,7 @@ test("Vercel สงวนเส้นทาง API, assets, โลโก้ แ�
   assert.equal(fallback.destination, "/index.html");
   assert.equal(pagePaths.test("/water"), true);
   assert.equal(pagePaths.test("/river"), true);
+  assert.equal(pagePaths.test("/simulation"), true);
   assert.equal(pagePaths.test("/simulation-test"), true);
   assert.equal(pagePaths.test("/admin"), true);
   assert.equal(pagePaths.test("/api"), false);
@@ -53,25 +60,81 @@ test("Vercel adds Admin routing to an existing Function and keeps the SPA fallba
   assert.equal((await callHandler("simulation-test", "/api/simulation-test?__admin_route=1&action=invalid")).status, 404);
 });
 
-test("Vercel ส่งผลจำลองน้ำล้นหรือเปิดหน้ากราฟด้วยค่าเดียวกัน", async () => {
+test("Vercel และเครื่องพัฒนาตรวจสิทธิ์ผู้ดูแลก่อนส่งผลจำลองน้ำล้นหรือเปิดหน้ากราฟ", async (context) => {
   const endpoint = "/api/simulation";
-  const result = await callHandler("simulation", `${endpoint}?stage=15&sensor=20`);
+  const host = "monitor.example.org";
+  const origin = `https://${host}`;
+  const email = "presenter@example.org";
+  const env = {
+    ADMIN_ORIGIN: origin,
+    ADMIN_OWNER_EMAIL: "owner@example.org",
+    ADMIN_REQUIRE_LOGIN: "true",
+    SUPABASE_URL: "https://mock.example.org",
+    SUPABASE_PUBLISHABLE_KEY: "test-only",
+    SUPABASE_SERVICE_ROLE_KEY: randomBytes(32).toString("hex"),
+  };
+  let member = true;
+  const provider = async (url) => {
+    assert.equal(url.origin, env.SUPABASE_URL);
+    if (url.pathname === "/auth/v1/token") return Response.json({ access_token: "test-only" });
+    if (url.pathname === "/auth/v1/user") return Response.json({
+      email, id: "81a87b20-d861-4f2f-ba24-bb59168ae45e", email_confirmed_at: "2026-12-14T01:00:00Z",
+      identities: [{ provider: "google", identity_data: { email, email_verified: true } }],
+    });
+    assert.equal(url.pathname, "/rest/v1/bimclub_admin_members");
+    if (member === null) throw new Error("private database failure");
+    return Response.json(member ? [{ email, role: "viewer" }] : []);
+  };
+  const originalEnv = process.env;
+  context.after(() => { process.env = originalEnv; });
+  process.env = env;
+  context.mock.method(globalThis, "fetch", provider);
+  const local = createApiRouter({ env, request: provider, localSimulation: true });
+  const disabled = createApiRouter({ env: { ...env, ADMIN_REQUIRE_LOGIN: "false" }, localSimulation: true });
+  assert.equal((await invoke(disabled, endpoint)).status, 503);
+  const login = await invoke(local, "/api/admin?action=login", { method: "POST", headers: { host, origin } });
+  const callback = await invoke(local, "/api/admin?action=callback&code=test-only", {
+    headers: { host, cookie: login.headers["Set-Cookie"][0].split(";")[0] },
+  });
+  const cookie = callback.headers["Set-Cookie"][1].split(";")[0];
+  const headers = { host, cookie };
+  for (const invokeApi of [invoke.bind(null, local), callHandler.bind(null, "simulation")]) {
+    const guest = await invokeApi(endpoint, { headers: { host } });
+    assert.equal(guest.status, 401);
+    assert.equal(guest.body.simulation, undefined);
+    assert.equal(guest.headers["Vercel-CDN-Cache-Control"], "no-store");
+    const redirect = await invokeApi(`${endpoint}?view=page&stage=15`, { headers: { host } });
+    assert.equal(redirect.status, 302);
+    assert.equal(redirect.headers.Location, "/admin");
+    assert.equal((await invokeApi(endpoint, { headers: { host, cookie: cookie + "x" } })).status, 401);
+    assert.equal((await invokeApi(endpoint, { headers })).status, 200);
+    member = false;
+    assert.equal((await invokeApi(endpoint, { headers })).status, 401);
+    member = null;
+    const offline = await invokeApi(endpoint, { headers });
+    assert.equal(offline.status, 503);
+    assert.doesNotMatch(offline.body.error, /private database failure/);
+    member = true;
+  }
+  const simulate = (url) => callHandler("simulation", url, { headers });
+  const result = await simulate(`${endpoint}?stage=15&sensor=20`);
   assert.equal(result.status, 200);
+  assert.equal(result.headers["Cache-Control"], "private, no-store");
   assert.deepEqual(result.body, {
     simulation: true, bankCm: 0, stageCm: 15, sensorCm: 20, overflowCm: 15,
     label: "น้ำล้นขอบคลอง", tone: "warning", deltaCm: 15, overflow: true,
   });
-  const defaultResult = await callHandler("simulation", endpoint);
+  const defaultResult = await simulate(endpoint);
   assert.equal(defaultResult.body.stageCm, -15);
   assert.equal(defaultResult.body.sensorCm, 0);
   assert.equal(defaultResult.body.overflowCm, 0);
-  const bank = await callHandler("simulation", `${endpoint}?stage=0&sensor=100`);
+  const bank = await simulate(`${endpoint}?stage=0&sensor=100`);
   assert.equal(bank.body.overflow, false);
-  const page = await callHandler("simulation", `${endpoint}?view=page&stage=15&sensor=20`);
+  const page = await simulate(`${endpoint}?view=page&stage=15&sensor=20`);
   assert.equal(page.status, 302);
   assert.equal(page.headers.Location, "/simulation?stage=15&sensor=20");
   for (const query of ["stage=41", "sensor=-1", "stage=1.2", "stage=0&stage=1", "view=", "other=10"]) {
-    assert.equal((await callHandler("simulation", `${endpoint}?${query}`)).status, 400);
+    assert.equal((await simulate(`${endpoint}?${query}`)).status, 400);
   }
   const method = await callHandler("simulation", endpoint, { method: "POST" });
   assert.equal(method.status, 405);

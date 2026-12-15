@@ -49,7 +49,7 @@ export function getCanalBank({ bankLevel, leftBankLevel, rightBankLevel } = {}) 
   return { bank: null, bankLabel: "ตลิ่ง" };
 }
 
-export function buildWaterProfile(station) {
+export function buildWaterProfile(station, { minBelowBank = 0 } = {}) {
   const waterLevel = station?.waterLevel;
   if (!isNumber(waterLevel)) return null;
 
@@ -65,11 +65,18 @@ export function buildWaterProfile(station) {
     .map(([value, kinds]) => ({ value, kinds }))
     .sort((a, b) => b.value - a.value);
 
+  // Keep a consistent ruler as the river approaches its bank. This visual extent
+  // must never add an inferred bed or threshold to the station references.
+  const scaleValues = [waterLevel, ...kindsByValue.keys()];
+  if (isNumber(station.bank) && minBelowBank > 0 && isNumber(station.bank - minBelowBank)) {
+    scaleValues.push(station.bank - minBelowBank);
+  }
+
   return {
     waterLevel,
     bankComparison: compareWithBank(waterLevel, station.bank),
     references,
-    scale: makeScale([waterLevel, ...kindsByValue.keys()]),
+    scale: makeScale(scaleValues),
   };
 }
 

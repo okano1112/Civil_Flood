@@ -36,12 +36,12 @@ npm start
 | `/history` | กราฟย้อนหลัง 24 ชม. 72 ชม. 7 วัน และ 30 วัน |
 | `/rainfall` | ฝนสะสม 1 ชม. 3 ชม. และ 24 ชม. จากสถานีใกล้ SPU |
 | `/wind` | Windy Official Embed ระดับพื้นผิว หน่วย กม./ชม. |
-| `/simulation` | ทดลองน้ำล้นขอบคลองและเซ็นเซอร์ SPU สมมติ บันทึกกรณีเปรียบเทียบ แล้วส่งออก CSV |
+| `/simulation` | [จำลองน้ำท่วม SPU](docs/CAMPUS_FLOOD.md) บนผังมหาวิทยาลัย สำหรับบัญชีผู้ดูแลที่เข้าสู่ระบบแล้ว |
 | `/admin` | เข้าสู่ระบบผู้ดูแล ส่ง LINE และพิมพ์รายงานตามสิทธิ์ [ตั้งค่าหน้าจัดการ](docs/ADMIN_SETUP.md) |
 
 จอขนาดใหญ่ใช้แถบนำทางด้านซ้าย จอขนาดเล็กใช้ปุ่ม ☰ เปิดเมนู
 
-ระหว่างทดสอบ แชร์ลิงก์ `/api/simulation?view=page&stage=15&sensor=20` เพื่อเปิดหน้าจำลองพร้อมค่าตัวอย่าง หรือใช้ `/api/simulation?stage=15&sensor=20` เพื่ออ่านผล JSON เมนู **จำลองน้ำล้น** จะปรากฏในโหมดพัฒนาและใน production build ที่ตั้ง `VITE_SHOW_SIMULATION_MENU=true` ลิงก์ตรงเปิดได้สำหรับทุกคนที่ทราบ URL
+ผู้ชมทั่วไปเปิด `/water` เพื่อดูข้อมูลจริงได้ทันที ผู้พัฒนาหรือผู้นำเสนอเปิด **จัดการระบบ** (`/admin`) แล้วกด **เข้าสู่ระบบด้วย Google** ด้วยบัญชีที่ได้รับสิทธิ์ จากนั้นเลือก **จำลองน้ำท่วม SPU** ทั้งหน้า `/simulation` และ [API จำลอง](docs/API_REFERENCE.md#จำลองน้ำล้น) ตรวจสิทธิ์เมื่อเปิดจากลิงก์ตรงด้วย หน้า `/simulation-test` สำหรับดูตัวอย่าง LINE เป็นเครื่องมือแยกต่างหาก
 
 ## ข้อมูลสดและการแจ้งเตือน
 
@@ -58,7 +58,6 @@ npm start
 | `MONITORING_STORE_FILE`, `MONITORING_LOG` | เว้นไฟล์ไว้หากไม่ใช้ storage บน VM ระบบเขียน structured logs เว้นแต่กำหนด `off` |
 | `ALERTS_ENABLED`, `ALERT_DRY_RUN`, `ALERT_RUNNER`, `ALERT_STATE_PATH`, `ALERT_*`, `LINE_*` | เปิด/ปิดงานแจ้งเตือน, โหมด runner, persistent state, เกณฑ์เวลาส่ง, quota และข้อมูลรับรอง ดูค่าแต่ละตัวใน [คู่มือ LINE](docs/LINE_ALERT_SETUP.md) |
 | `VITE_ENABLE_WINDY`, `VITE_POPNIX_API_MODE` | เปิด official iframe และใช้ same-origin relay ตามค่าเริ่มต้น ทั้งสองค่าเป็น public |
-| `VITE_SHOW_SIMULATION_MENU` | เว้นว่างหรือ `false` เพื่อซ่อน **จำลองน้ำล้น** จากเมนูใน production build ตั้ง `true` แล้ว build ใหม่เพื่อแสดงเมนู |
 | `HOST`, `PORT` | `127.0.0.1`, `4173` สำหรับ native Node |
 
 ## จุดเริ่มอ่านโค้ด

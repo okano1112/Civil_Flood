@@ -16,7 +16,7 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 | `GET /api/popnix/{overview,history,rain,river,roads}` | `overview` รับ `w=30,60,180,360,1440` ค่าเริ่มต้น 60 และ `history` รับ `id` เป็นจำนวนเต็มบวกไม่เกิน 9 หลักกับ `h=24,72,168,720` ค่าเริ่มต้น 24 | JSON รูปแบบ POPNIX เดิม รองรับ alias ชื่อ `api_*.php` ตาม routing ของแต่ละ runtime |
 | `POST /api/alerts/check` | Bearer token และ body ว่าง | ตรวจข้อมูลและประเมิน alert ครั้งเดียวบน host ที่มี persistent state |
 | `POST /api/alerts/line` | Bearer token, body JSON มี `message` และ optional header `Idempotency-Key` แบบ UUID | ส่งข้อความผ่าน LINE ตาม `LINE_DELIVERY_MODE` เมื่อ `ALERT_DRY_RUN=false` หรือคืนผล dry-run |
-| `GET /api/simulation` | ระดับคลอง `stage=-40…40` และความลึกที่ SPU `sensor=0…100` เป็นจำนวนเต็มหน่วยซม. | ผลน้ำล้นแบบ JSON หรือเปิดหน้ากราฟเมื่อระบุ `view=page` |
+| `GET /api/simulation` | คุกกี้เซสชันผู้ดูแล ระดับเทียบขอบคลอง `stage=-40…40` และความลึกสมมติ `sensor=0…100` เป็นจำนวนเต็มหน่วย ซม. | ผลน้ำล้นแบบ JSON หรือเปลี่ยนเส้นทางไปหน้าจำลองเมื่อระบุ `view=page` |
 | `POST /api/simulation-test` | `scenario=warning` และเพิ่ม `format=flex` สำหรับตัวอย่างการ์ด, body ว่าง | ผลและข้อมูล LINE จำลองใน `steps` และ `flexMessage` เมื่อขอ Flex |
 | `POST /api/simulation-test/send-line` | Bearer `LINE_TEST_API_KEY` บนเว็บ, `scenario=warning\|overflow\|daily`, optional `format=flex`, body ว่าง | ส่งข้อความ **[ทดสอบจำลอง]** ไปยังผู้รับที่ตั้งไว้ฝั่งเซิร์ฟเวอร์และคืน `status: accepted` เมื่อ LINE รับคำขอ |
 | `POST /api/simulation-test/broadcast` | เบราว์เซอร์ same-origin บน Vite loopback, `scenario=warning\|overflow\|daily`, `format=flex`, header `Idempotency-Key` แบบ UUID, body ว่าง | ส่งการ์ด **[ทดสอบจำลอง]** ถึงเพื่อนทั้งหมดของ LINE OA ที่ตั้งไว้และคืน `status: accepted` เมื่อ LINE รับคำขอ |
@@ -35,9 +35,12 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 
 ### จำลองน้ำล้น
 
-- `/api/simulation?view=page&stage=15&sensor=20` เปิดหน้าจำลองพร้อมระดับคลองสูงกว่าขอบ 15 ซม. และความลึกจุดวัดสมมติ SPU 20 ซม. ปรับค่าต่อได้แล้วกด **เปิดผล JSON**
-- `/api/simulation?stage=15&sensor=20` แสดงผล JSON ของกรณีเดียวกัน มี `overflow: true`, `overflowCm: 15` และ `simulation: true`
-- ถ้าไม่ระบุพารามิเตอร์ ระดับคลองเริ่มที่ −15 ซม. เทียบขอบสมมติ 0 ซม. และความลึก SPU เริ่มที่ 0 ซม. ระดับคลองกับความลึก SPU ปรับแยกกัน ทั้งสอง URL ใช้ข้อมูลจำลองและเปิดจากลิงก์โดยตรงได้
+เข้าสู่ระบบด้วย Google ที่ `/admin` ด้วยบัญชีที่ได้รับสิทธิ์ แล้วเปิดลิงก์ในเบราว์เซอร์เดียวกัน เซิร์ฟเวอร์ตรวจคุกกี้และสิทธิ์ปัจจุบันทุกครั้ง
+
+- `/api/simulation?view=page&stage=15&sensor=20` ตอบ `302` ไปยัง `/simulation?stage=15&sensor=20` เพื่อเปิด [หน้าจำลองน้ำท่วม SPU](CAMPUS_FLOOD.md)
+- `/api/simulation?stage=15&sensor=20` คืนผลเปรียบเทียบระดับน้ำกับขอบคลองในรูป JSON มี `overflow: true`, `overflowCm: 15` และ `simulation: true` โดยส่งค่า `sensor` ที่ระบุกลับใน `sensorCm` แยกจากการคำนวณน้ำล้น
+- หากละพารามิเตอร์ API ใช้ `stage=-15` เทียบขอบสมมติ 0 ซม. และ `sensor=0`
+- หากไม่มีเซสชันที่ใช้ได้ คำขอ JSON ตอบ `401` ส่วน `view=page` ตอบ `302` ไปที่ `/admin` หากยังตั้งค่าระบบผู้ดูแลไม่ครบหรือตรวจสอบสิทธิ์ไม่ได้ API ตอบ `503`
 
 ### ฟิลด์ที่ใช้ใน Dashboard
 

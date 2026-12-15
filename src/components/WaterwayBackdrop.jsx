@@ -1,16 +1,7 @@
 import { useId } from "react";
 import { BANG_BUA_ART } from "@/config";
-
-function Trees({ positions }) {
-  return positions.map(([x, scale]) => (
-    <g key={x} transform={`translate(${x} 259) scale(${scale})`}>
-      <path d="M0 0V-39" stroke="#6e5f51" strokeWidth="5" />
-      <ellipse cy="-44" rx="19" ry="26" fill="var(--tree)" />
-      <ellipse cx="-11" cy="-36" rx="14" ry="17" fill="var(--tree2)" />
-      <ellipse cx="10" cy="-40" rx="15" ry="19" fill="var(--tree)" />
-    </g>
-  ));
-}
+import riverDay from "@/assets/chao-phraya-day.jpg";
+import riverNight from "@/assets/chao-phraya-night.jpg";
 
 const LAMPS = [77, 269, 479, 723, 943];
 
@@ -70,60 +61,16 @@ function BangBuaBackdrop({ day, raining }) {
   );
 }
 
-const RIVER_SKYLINE = "M0 244V174H36V148H74V169H104V132H147V154H179V113H217V191H249V159H284V181H317V146H351V126H393V107H428V153H459V176H486V149H525V169H565V138H595V118H632V100H661V154H693V177H723V146H774V165H806V129H842V151H874V115H912V152H939V181H960V260H0Z";
-const RIVER_SHOPS = [[-7, 193, "#b9947c"], [62, 182, "#c6ba9c"], [131, 187, "#a6b3ad"], [200, 204, "#bb9f92"]];
-const RIVER_TREES = [[21, 0.58], [253, 0.73], [821, 0.62], [947, 0.81]];
-
-function RiverBridge() {
-  return (
-    <g>
-      {[285, 465, 645, 825].map((x) => (
-        <g key={x} transform={`translate(${x} 0)`}>
-          <path d="M-10 226H10L15 260H-15Z" fill="var(--side)" />
-          <path d="M-10 226H0V260H-15Z" fill="var(--pavement)" opacity=".6" />
-        </g>
-      ))}
-      {[285, 465, 645].map((x) => (
-        <g key={x} transform={`translate(${x} 174)`} fill="none" stroke="var(--tree2)">
-          <path d="M0 41 27 4 41 0H139L153 4 180 41Z" strokeWidth="5" strokeLinejoin="round" />
-          <path d="M26 5v36l28-41v41L90 0v41l36-41v41L154 5v36M0 41 180 41" strokeWidth="2.4" strokeLinejoin="round" />
-        </g>
-      ))}
-      <path d="M259 214H841V226H259Z" fill="var(--roof)" />
-      <path d="M259 215H841M259 223H841" stroke="var(--rail)" strokeOpacity=".7" />
-    </g>
-  );
-}
-
-function ChaoPhrayaBackdrop() {
-  return (
-    <>
-      <path d={RIVER_SKYLINE} fill="var(--far)" opacity=".59" />
-      <path d="M179 113h38v8h-38zM393 107h35v7h-35zM632 100h29v10h-29zM874 115h38v8h-38z" fill="var(--side)" opacity=".5" />
-      <path d="M193 113V96m216 11V91m238 9V79m245 36V97" stroke="var(--far)" strokeWidth="2" opacity=".65" />
-      <path d="M0 224 65 210 113 217 182 212 249 225 305 240H756l48-16 91-16 65 13v39H0Z" fill="var(--tree)" opacity=".52" />
-      <RiverBridge />
-
-      {RIVER_SHOPS.map(([x, y, color]) => (
-        <g key={x} transform={`translate(${x} ${y})`}>
-          <rect width="66" height={260 - y} fill={color} />
-          <path d="M0 0h66v5H0zM4-5h58v5H4z" fill="var(--rooflight)" />
-          <path d="M9 13h10v18H9zM28 13h10v18H28zM47 13h10v18H47z" fill="var(--glass)" />
-          <path d="M10 19h8m11 0h8m11 0h8" stroke="var(--window)" strokeWidth="4" />
-          <path d="M0 36h66l-5 5H5Z" fill="var(--roof)" />
-          <path d="M12 46h16v9H12zM39 46h16v9H39z" fill="var(--window)" />
-        </g>
-      ))}
-
-      <path d="M841 259v-52h93v52zM880 259v-34h80v34z" fill="var(--facade)" />
-      <path d="M819 210 886 186 951 210ZM865 227 924 202 969 227Z" fill="var(--roof)" />
-      <path d="M825 208 886 186 946 208M873 223 924 202 965 224" stroke="var(--rooflight)" strokeWidth="2" fill="none" />
-      <path d="M852 218h12v18h-12zm21 0h12v18h-12zm19 13h13v28h-13zm21 0h13v28h-13zm21 0h13v28h-13z" fill="var(--glass)" />
-      <Trees positions={RIVER_TREES} />
-    </>
-  );
+export function ChaoPhrayaPanorama({ night, ...viewport }) {
+  return <image href={night ? riverNight : riverDay} {...viewport} />;
 }
 
 export function WaterwayBackdrop({ river, day, raining }) {
-  return <g aria-hidden="true">{river ? <ChaoPhrayaBackdrop /> : <BangBuaBackdrop day={day} raining={raining} />}</g>;
+  return (
+    <g aria-hidden="true">
+      {river
+        ? <ChaoPhrayaPanorama x="0" y="-60" width="960" height="320" night={!day} />
+        : <BangBuaBackdrop day={day} raining={raining} />}
+    </g>
+  );
 }

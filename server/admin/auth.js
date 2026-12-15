@@ -13,7 +13,7 @@ const BASE_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
-function originFrom(value) {
+export function originFrom(value) {
   try {
     const url = new URL(value);
     const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
@@ -31,7 +31,7 @@ function normalEmail(value) {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
-function singleCookie(header, name) {
+export function singleCookie(header, name) {
   if (typeof header !== "string") return null;
   const prefix = `${name}=`;
   const hits = header.split(";").map((part) => part.trim()).filter((part) => part.startsWith(prefix));

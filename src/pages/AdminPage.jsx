@@ -3,10 +3,11 @@ import { createPortal, flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Download, History, LogOut, Printer, Send, Users, Waves } from "lucide-react";
-import { EmptyState, PageHeading, Panel } from "@/components/Monitoring";
+import { Download, FlaskConical, History, LogOut, Printer, Send, Users, Waves } from "lucide-react";
+import { EmptyState, Loading, PageHeading, Panel } from "@/components/Monitoring";
 import { Button } from "@/components/ui/button";
 import { HISTORY_RANGES } from "@/config";
+import { adminJson, adminResponse, adminUrl, logoutAdmin, useAdminSession } from "@/data/admin";
 import { elevationUnit, formatDate, formatNumber, timestampMs } from "@/lib/format";
 import { BroadcastConfirmation, FlexPayload } from "../../simulation-test/SimulationTestPage.jsx";
 import "./admin.css";
@@ -36,38 +37,6 @@ const emptyFilters = { from: "", to: "", status: "" };
 const bangkokDate = new Intl.DateTimeFormat("th-TH-u-ca-gregory-nu-latn", {
   day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Bangkok",
 });
-
-function adminUrl(action, params = {}) {
-  const query = new URLSearchParams({ action });
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== "" && value != null) query.set(key, value);
-  }
-  return `/api/admin?${query}`;
-}
-
-async function adminResponse(url, { method = "GET", data, signal } = {}) {
-  const response = await fetch(url, {
-    method,
-    signal,
-    mode: "same-origin",
-    cache: "no-store",
-    redirect: "error",
-    headers: data ? { "Content-Type": "application/json" } : undefined,
-    body: data ? JSON.stringify(data) : undefined,
-  });
-  if (response.ok) return response;
-  const body = await response.json().catch(() => null);
-  const message = response.status === 401
-    ? "เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง"
-    : typeof body?.error === "string" ? body.error : "ดำเนินการไม่สำเร็จ กรุณาลองใหม่";
-  const error = new Error(message);
-  error.status = response.status;
-  throw error;
-}
-
-async function adminJson(url, options) {
-  return (await adminResponse(url, options)).json();
-}
 
 function useAdminQuery(action, params) {
   return useQuery({
@@ -527,11 +496,10 @@ function LineSettings() {
 
 export default function AdminPage() {
   const [params] = useSearchParams();
-  const session = useAdminQuery("session");
+  const { session, checking, user } = useAdminSession();
   const queryClient = useQueryClient();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const user = session.isSuccess ? session.data?.user : null;
   const sectionList = sections.filter((section) => !section.roles || section.roles.includes(user?.role));
   const activeSection = sectionList.find((section) => section.id === params.get("tab")) ?? sectionList[0];
 
@@ -539,10 +507,7 @@ export default function AdminPage() {
     setLoggingOut(true);
     setLogoutError("");
     try {
-      await adminJson(adminUrl("logout"), { method: "POST" });
-      await queryClient.cancelQueries({ queryKey: ["admin"] });
-      queryClient.setQueryData(["admin", "session", undefined], { user: null });
-      queryClient.removeQueries({ queryKey: ["admin"], predicate: ({ queryKey }) => queryKey[1] !== "session" });
+      await logoutAdmin(queryClient);
     } catch (error) {
       setLogoutError(error.message);
     } finally {
@@ -550,6 +515,7 @@ export default function AdminPage() {
     }
   }
 
+  if (checking) return <Loading title="กำลังตรวจสอบสิทธิ์" />;
   return (
     <div className="page-stack admin-page">
       <PageHeading title="จัดการ BimClub" action={user && (
@@ -583,6 +549,7 @@ export default function AdminPage() {
                 </Link>
               );
             })}
+            <Link to="/simulation"><FlaskConical size={18} aria-hidden="true" /> จำลองน้ำท่วม SPU</Link>
           </nav>
           {activeSection.id === "line" && <LineSection broadcastEnabled={session.data.broadcastEnabled} />}
           {activeSection.id === "events" && <EventsSection />}

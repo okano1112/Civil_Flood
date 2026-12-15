@@ -1,1 +1,3 @@
-export { handleOverflowSimulation as default } from "../server/simulation-api.js";
+import { createOverflowSimulationApi } from "../server/simulation-api.js";
+
+export default createOverflowSimulationApi();

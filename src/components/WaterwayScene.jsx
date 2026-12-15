@@ -5,13 +5,16 @@ import { isDaylight } from "@/lib/daylight";
 import { elevationUnit, formatDate, formatNumber, isNumber } from "@/lib/format";
 import { buildWaterProfile, layoutWaterProfileLabels } from "@/lib/waterProfile";
 import { RainSurfaceRipples, WaterSceneRain } from "./WaterSceneRain";
-import { BangBuaPanorama, WaterwayBackdrop } from "./WaterwayBackdrop";
+import { RiverBoat } from "./RiverBoat";
+import { RiverQuay } from "./RiverQuay";
+import { BangBuaPanorama, ChaoPhrayaPanorama, WaterwayBackdrop } from "./WaterwayBackdrop";
 import "./waterway-scene.css";
 
 const BANK_Y = 260;
-const SCALE_HEIGHT = 151;
+const SCENE_TOP = -60;
 const SCENE_WIDTH = 960;
-const SCENE_HEIGHT = 470;
+const CANAL_BOTTOM = 470;
+const RIVER_BOTTOM = 505;
 const WAVE_LAYERS = [
   { layer: "back", period: 300, amplitude: 5, baseline: 0 },
   { layer: "front", period: 240, amplitude: 6, baseline: 7 },
@@ -23,24 +26,25 @@ const WAVE_LAYERS = [
   const cycle = `c${handle} 0 ${handle * 2} ${height} ${half} ${height}s${handle * 2} ${-height} ${half} ${-height}`;
   // Keep a full extra cycle beyond the viewport so the fill reaches both edges throughout the animation.
   const cycles = Math.ceil((SCENE_WIDTH + period - start) / period);
-  const path = `M${start} ${baseline - amplitude}${cycle.repeat(cycles)}V${SCENE_HEIGHT}H${start}Z`;
+  const path = `M${start} ${baseline - amplitude}${cycle.repeat(cycles)}V${RIVER_BOTTOM}H${start}Z`;
   return { layer, period, path };
 });
 const RULER_FORMAT = new Intl.NumberFormat("en", { maximumFractionDigits: 2, useGrouping: false });
 const BANGKOK_TIME = new Intl.DateTimeFormat("th-TH", {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Bangkok",
 });
-const STARS = [[38, 30], [100, 21], [320, 35], [365, 83], [460, 30], [548, 63], [602, 24], [760, 35], [900, 47]];
 
-function sceneScale(profile, bank) {
+function sceneScale(profile, bank, river) {
+  // Leave room for the boat and reflections even at the lowest tick.
+  const span = river && isNumber(bank) ? 190 : 151;
   const { min, max, ticks } = profile.scale;
   const anchor = isNumber(bank) ? bank : min / 2 + max / 2;
   const radius = Math.max(anchor / 2 - min / 2, max / 2 - anchor / 2);
-  const y = (level) => BANK_Y - ((level / 2 - anchor / 2) / radius) * SCALE_HEIGHT;
+  const y = (level) => BANK_Y - ((level / 2 - anchor / 2) / radius) * span;
   return { y, ticks, rulerTop: y(max) - 22, rulerBottom: y(min) + 22 };
 }
 
-function Embankment({ wall, pattern, river }) {
+function CanalEmbankment({ wall }) {
   const id = useId();
   return (
     <g>
@@ -60,11 +64,11 @@ function Embankment({ wall, pattern, river }) {
         </filter>
       </defs>
       <rect y={BANK_Y} width="960" height="210" fill={`url(#${wall})`} />
-      <rect y={BANK_Y} width="960" height="210" fill={`url(#${river ? pattern : id})`} />
-      {!river && <rect y={BANK_Y} width="960" height="210" filter={`url(#${id}-roughness)`} opacity=".28" />}
+      <rect y={BANK_Y} width="960" height="210" fill={`url(#${id})`} />
+      <rect y={BANK_Y} width="960" height="210" filter={`url(#${id}-roughness)`} opacity=".28" />
       <path d="M0 260H960" stroke="var(--pavement)" strokeWidth="10" />
       <path d="M0 266H960" stroke="#122c3c" strokeOpacity=".44" strokeWidth="3" />
-      {!river && [-7, 144, 347, 514, 793].map((x, i) => (
+      {[-7, 144, 347, 514, 793].map((x, i) => (
         <g key={x} transform={`translate(${x} 256) scale(${[.83, .4, .64, .52, .75][i]})`}>
           <path d="M-8 1Q7-12 14-2Q24-15 30-6Q43-16 48-3Q59-9 67 1L52 3L48 10L36 6L27 15L19 5L11 10L5 5Z" fill="var(--tree)" />
           <path d="M-4 1Q5-6 13-4Q19-16 30-6Q43-12 47-4Q54-10 59 0L50-1L41 7L31-2L17 6Z" fill="var(--tree2)" />
@@ -76,7 +80,9 @@ function Embankment({ wall, pattern, river }) {
   );
 }
 
-function CanalReflection({ day }) {
+function WaterReflection({ day, river }) {
+  const Panorama = river ? ChaoPhrayaPanorama : BangBuaPanorama;
+  const lights = river ? [96, 131, 218, 298, 457, 552, 670, 744, 810, 936] : [77, 269, 479, 723];
   const id = useId();
   return (
     <g pointerEvents="none" aria-hidden="true">
@@ -94,10 +100,10 @@ function CanalReflection({ day }) {
         </mask>
       </defs>
       <g filter={`url(#${id})`} mask={`url(#${id}-mask)`}>
-        <BangBuaPanorama width="960" height="210" night={!day} preserveAspectRatio="none"
-          transform="translate(0 221) scale(1 -1)" opacity={day ? ".31" : ".1"} />
-        {!day && [77, 269, 479, 723].map((x) => (
-          <path key={x} d={`M${x} 22v91`} stroke="#ffd07c" strokeWidth="7" opacity=".68" />
+        <Panorama width="960" height="210" night={!day} preserveAspectRatio="none"
+          transform="translate(0 221) scale(1 -1)" opacity={river ? ".41" : day ? ".31" : ".1"} />
+        {!day && lights.map((x) => (
+          <path key={x} d={`M${x} 22v${river ? 50 + x % 79 : 91}`} stroke="#ffd07c" strokeWidth={river ? 3 + x % 8 : 7} opacity=".68" />
         ))}
       </g>
       <path d="M0 9Q140 0 271 9T581 9T898 9T1201 9" stroke="#b0e8de" strokeOpacity=".61" strokeWidth="2" fill="none" />
@@ -105,12 +111,12 @@ function CanalReflection({ day }) {
   );
 }
 
-function CanalLevels({ bank, bankLabel, waterY, waterLevel }) {
+function WaterwayLevels({ bank, bankLabel, waterY, waterLevel }) {
   const markers = [{ name: "ระดับน้ำ", value: waterLevel, y: waterY, ink: "#A1FAFF" }];
   if (isNumber(bank)) markers.push({ name: bankLabel, value: bank, y: BANK_Y, ink: "#FFE4A5" });
   const labels = layoutWaterProfileLabels(markers, { top: 100, bottom: 420, gap: 57 });
   return (
-    <g className="canal-levels">
+    <g className="waterway-levels">
       {labels.map(({ name, value, y, ink, labelY }) => (
         <g key={name}>
           <path d={`M816 ${labelY}L856 ${y}H882`} stroke="#103749" strokeWidth="6" fill="none" />
@@ -128,28 +134,24 @@ function CanalLevels({ bank, bankLabel, waterY, waterLevel }) {
 function WaterwayDrawing({ profile, bank, bankLabel, river, day, raining, moving }) {
   const id = useId();
   const sky = `${id}-sky`;
-  const glow = `${id}-glow`;
   const backWater = `${id}-water-back`;
   const frontWater = `${id}-water-front`;
   const wall = `${id}-wall`;
-  const pattern = `${id}-pattern`;
   const ripples = `${id}-ripples`;
-  const scale = profile && sceneScale(profile, bank);
+  const scale = profile && sceneScale(profile, bank, river);
   const waterY = scale ? scale.y(profile.waterLevel) : null;
-  const top = river ? 0 : -60;
+  const bottom = river ? RIVER_BOTTOM : CANAL_BOTTOM;
   const hasBank = isNumber(bank);
+  const waterPosition = scale ? { "--water-y": `${waterY}px` } : undefined;
   const title = river ? "ภาพประกอบแม่น้ำเจ้าพระยาบริเวณปากคลองตลาด" : "ภาพประกอบคลองบางบัวและมหาวิทยาลัยศรีปทุม";
 
   return (
-    <svg className="waterway-drawing" viewBox={`0 ${top} ${SCENE_WIDTH} ${SCENE_HEIGHT - top}`} data-canal={!river} role="img" aria-labelledby={`${id}-title`} data-day={day} data-raining={raining} data-moving={moving}>
+    <svg className="waterway-drawing" viewBox={`0 ${SCENE_TOP} ${SCENE_WIDTH} ${bottom - SCENE_TOP}`} data-canal={!river} role="img" aria-labelledby={`${id}-title`} data-day={day} data-raining={raining} data-moving={moving}>
       <title id={`${id}-title`}>{title}</title>
       <defs>
         <linearGradient id={sky} x2="0%" y2="100%">
           <stop stopColor="var(--sky-top)" /><stop offset="1" stopColor="var(--sky-bottom)" />
         </linearGradient>
-        <radialGradient id={glow}>
-          <stop stopColor="var(--sun)" stopOpacity=".48" /><stop offset="1" stopColor="var(--sun)" stopOpacity="0" />
-        </radialGradient>
         <linearGradient id={wall} x2="0%" y2="100%">
           <stop stopColor="var(--wall-top)" /><stop offset="1" stopColor="#253948" />
         </linearGradient>
@@ -159,26 +161,18 @@ function WaterwayDrawing({ profile, bank, bankLabel, river, day, raining, moving
         <linearGradient id={frontWater} gradientUnits="userSpaceOnUse" x2="0" y2="230">
           <stop stopColor="var(--water-front)" /><stop offset=".42" stopColor="var(--water-middle)" /><stop offset="1" stopColor="#14354d" />
         </linearGradient>
-        <pattern id={pattern} width="84" height="36" patternUnits="userSpaceOnUse">
-          <path d="M0 0H84M42 0V36" fill="none" stroke="#d7dfe0" strokeOpacity=".17" />
-        </pattern>
         <pattern id={ripples} width="240" height="78" patternUnits="userSpaceOnUse">
           <path className="waterway-glints" d="M8 16h27m5 0h9m37 13h37m36-18h22m16 12h34M24 54h38m6 0h12m22 9h32m24-16h24m29 16h19" />
         </pattern>
       </defs>
-      <rect y={top} width="960" height={SCENE_HEIGHT - top} fill={`url(#${sky})`} />
-      {river && !raining && (
-        <>
-          {!day && <g fill="#dcefff" opacity=".72">{STARS.map(([x, y], i) => <circle key={x} cx={x} cy={y} r={i % 2 === 0 ? 1.55 : 1} />)}</g>}
-          <circle cx="807" cy="73" r="70" fill={`url(#${glow})`} />
-          <circle cx="807" cy="73" r="23" fill="var(--sun)" />
-        </>
-      )}
+      <rect y={SCENE_TOP} width="960" height={bottom - SCENE_TOP} fill={`url(#${sky})`} />
       <WaterwayBackdrop river={river} day={day} raining={raining} />
 
-      {hasBank ? <Embankment wall={wall} pattern={pattern} river={river} /> : <rect y={BANK_Y} width="960" height="210" fill="#192f41" />}
+      {hasBank ? (
+        river ? <RiverQuay y={BANK_Y} height={bottom - BANK_Y} day={day} /> : <CanalEmbankment wall={wall} />
+      ) : <rect y={BANK_Y} width="960" height={bottom - BANK_Y} fill="#192f41" />}
       {scale && (
-        <g className="waterway-surface" style={{ "--water-y": `${waterY}px` }}>
+        <g className="waterway-surface" style={waterPosition}>
           {WAVE_LAYERS.map(({ layer, period, path }) => (
             <path
               key={layer}
@@ -188,12 +182,12 @@ function WaterwayDrawing({ profile, bank, bankLabel, river, day, raining, moving
               style={{ "--current-travel": `-${period}px` }}
             />
           ))}
-          {!river && <CanalReflection day={day} />}
-          <rect className="waterway-flow" y="33" width="1200" height="160" fill={`url(#${ripples})`} />
+          <WaterReflection day={day} river={river} />
+          <rect className="waterway-flow" y="33" width="1200" height={river ? 400 : 160} fill={`url(#${ripples})`} />
           {raining && <RainSurfaceRipples left={0} right={860} />}
         </g>
       )}
-      {raining && <WaterSceneRain left={0} right={960} top={top} bottom={waterY ?? 470} />}
+      {raining && <WaterSceneRain left={0} right={960} top={SCENE_TOP} bottom={waterY ?? bottom} />}
       {scale && (
         <>
           <rect x="867" y={scale.rulerTop} width="93" height={scale.rulerBottom - scale.rulerTop} rx="13" fill="#102b40" opacity=".87" />
@@ -204,12 +198,18 @@ function WaterwayDrawing({ profile, bank, bankLabel, river, day, raining, moving
               <text className="waterway-tick" x="953" y={scale.y(tick)} dy=".32em" textAnchor="end">{RULER_FORMAT.format(tick)}</text>
             </g>
           ))}
-          {hasBank && !river && <path d={`M0 ${BANK_Y}H883`} stroke="#493923" strokeWidth="5" strokeDasharray="7 6" opacity=".65" />}
+          {hasBank && <path d={`M0 ${BANK_Y}H883`} stroke="#493923" strokeWidth="5" strokeDasharray="7 6" opacity=".65" />}
           {hasBank && <path d={`M0 ${BANK_Y}H883`} stroke="#ffddab" strokeWidth="2.5" strokeDasharray="7 6" />}
-          {river ? <g className="waterway-surface waterway-level-marker" style={{ "--water-y": `${waterY}px` }}>
-            <path d="M764 0H882" stroke="#9bedfa" strokeWidth="2.5" />
-            <circle cx="882" cy="0" r="5.5" fill="#aff4ff" stroke="#102b40" strokeWidth="2" />
-          </g> : <CanalLevels bank={bank} bankLabel={bankLabel} waterY={waterY} waterLevel={profile.waterLevel} />}
+          {river && (
+            <g className="waterway-surface" style={waterPosition}>
+              <g transform="translate(139 43)">
+                <g className="river-boat">
+                  <RiverBoat day={day} raining={raining} />
+                </g>
+              </g>
+            </g>
+          )}
+          <WaterwayLevels bank={bank} bankLabel={bankLabel} waterY={waterY} waterLevel={profile.waterLevel} />
         </>
       )}
     </svg>
@@ -238,7 +238,7 @@ function RainReading({ rain }) {
 export function WaterwayScene({ station, river = false, rain, now }) {
   const day = isDaylight(now, station);
   const [paused, setPaused] = useState(false);
-  const profile = buildWaterProfile({ waterLevel: station.waterLevel, bank: station.bank });
+  const profile = buildWaterProfile({ waterLevel: station.waterLevel, bank: station.bank }, { minBelowBank: river ? 3 : 0 });
   const raining = rain?.isRaining === true;
   const canMove = Boolean(profile) || raining;
   const unit = elevationUnit(station);
@@ -269,7 +269,7 @@ export function WaterwayScene({ station, river = false, rain, now }) {
             ) : <span>ไม่มีข้อมูลระดับตลิ่ง</span>}
           </div>
           <RainReading rain={rain} />
-          <p>{river ? "ภาพประกอบพื้นที่และการเคลื่อนไหวของคลื่น" : "ภาพประกอบบรรยากาศชุมชนคลองบางบัว"} · {station.verticalDatum === "MSL" ? "ม.รทก. คือเมตรเทียบระดับน้ำทะเลปานกลาง" : "ต้นทางไม่ระบุระดับอ้างอิง"}</p>
+          <p>{river ? "ภาพประกอบแม่น้ำเจ้าพระยาบริเวณปากคลองตลาด" : "ภาพประกอบบรรยากาศชุมชนคลองบางบัว"} · {station.verticalDatum === "MSL" ? "ม.รทก. คือเมตรเทียบระดับน้ำทะเลปานกลาง" : "ต้นทางไม่ระบุระดับอ้างอิง"}</p>
         </div>
         <div className="waterway-controls">
           <span className="waterway-live-state">

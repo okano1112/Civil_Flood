@@ -35,6 +35,19 @@ test("retains negative and zero measurements and tolerates missing references or
   assert.ok(extreme.scale.ticks.length <= 9);
 });
 
+test("river scale keeps comparable elevations near the bank without adding a bed or thresholds", () => {
+  const river = (waterLevel, bank) => buildWaterProfile({ waterLevel, bank }, { minBelowBank: 3 });
+  const normal = river(1.21, 2.8);
+  for (const level of [0, 0.48, 2.3, 2.79, 2.8, 3.05]) {
+    const profile = river(level, 2.8);
+    assert.deepEqual(profile.scale, normal.scale);
+    assert.deepEqual(profile.references, [{ value: 2.8, kinds: ["bank"] }]);
+  }
+  assert.deepEqual(river(3.05, 2.8).bankComparison, { kind: "above", distance: 0.25 });
+  assert.ok(river(-0.2, 2.8).scale.min <= -0.2);
+  assert.deepEqual(river(1.21, null), buildWaterProfile({ waterLevel: 1.21 }));
+});
+
 test("separates near or coincident labels while preserving their actual elevations", () => {
   const markers = [
     { kind: "bed", y: 97 },
