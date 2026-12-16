@@ -1,32 +1,30 @@
 import { useId } from "react";
-import { FRONT_GATE } from "./campusSurvey";
 import "./gate-profile.css";
 
-export function GateProfile({ streetDepthMm, crestMm, insideDepthMm, paused }) {
+export function GateProfile({ name, gate, crestMm, outsideMm, insideDepthMm, scale, paused }) {
   const id = useId();
-  const { roadMm, insideMm } = FRONT_GATE;
-  const outside = roadMm + streetDepthMm;
-  const head = outside - crestMm;
+  const { roadMm, insideMm } = gate;
+  const head = outsideMm - crestMm;
   const overflow = head > 0;
-  const inside = insideMm + (overflow ? insideDepthMm : 0);
-  const status = head === 0 ? "น้ำเสมอสัน" :
-    `${overflow ? "น้ำล้นสัน" : "น้ำต่ำกว่าสัน"} ${(Math.abs(head) / 10).toFixed(1)} ซม.`;
+  const inside = insideMm + insideDepthMm;
+  const status = outsideMm <= roadMm ? "ถนนแห้ง" : head === 0 ? "เสมอสัน" :
+    `${overflow ? "ล้น" : "ต่ำกว่าสัน"} ${(Math.abs(head) / 10).toFixed(1)} ซม.`;
 
-  // One vertical scale for all levels. The horizontal shape is schematic.
-  const range = Math.max(500, crestMm - insideMm, outside - insideMm, inside - insideMm);
-  const y = (level) => 70 - (level - insideMm) * 54 / range;
+  // Both diagrams share an elevation scale, including B's higher inner road.
+  const y = (level) => 70 - (level - scale.min) * 54 / (scale.max - scale.min);
   const road = y(roadMm);
   const crest = y(crestMm);
   const yard = y(insideMm);
   const ground = `M0 ${road}H82 C114 ${road} 118 ${crest} 150 ${crest}
     C182 ${crest} 186 ${yard} 218 ${yard} H300`;
-  const water = `M0 ${y(outside)}H150` + (overflow
-    ? ` C182 ${y(outside)} 186 ${y(inside)} 218 ${y(inside)} H300` : "");
+  const innerSurface = y(Math.min(outsideMm, inside));
+  const water = `M0 ${y(outsideMm)}H150` + (overflow
+    ? ` C182 ${y(outsideMm)} 186 ${innerSurface} 218 ${innerSurface} H300` : "");
   const points = [["ถนนพหลโยธิน", roadMm], ["สันสมมติ", crestMm], ["ถนนด้านใน", insideMm]];
 
   return (
-    <figure className="gate-profile" aria-label="หน้าตัดประตูหน้าใกล้อาคาร 2" data-paused={paused}>
-      <strong>{status}</strong>
+    <figure className="gate-profile" aria-label={name} data-overflow={overflow} data-paused={paused}>
+      <strong><span>{name}</span><span>{status}</span></strong>
       <svg viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id={id + "-water"} x2="0" y2="1">
@@ -38,8 +36,11 @@ export function GateProfile({ streetDepthMm, crestMm, insideDepthMm, paused }) {
             <path d="M0 8L8 0" stroke="#beae92" />
           </pattern>
         </defs>
-        {streetDepthMm > 0 && (
+        {outsideMm > roadMm && (
           <path d={`${water} V80 H0Z`} fill={`url(#${id}-water)`} stroke="#08739c" strokeWidth="1.6" />
+        )}
+        {!overflow && insideDepthMm > 0 && (
+          <path d={`M150 ${y(inside)}H300V80H150Z`} fill={`url(#${id}-water)`} stroke="#08739c" strokeWidth="1.6" />
         )}
         <path d={`${ground} V80 H0Z`} fill={`url(#${id}-soil)`} />
         <path d={ground} fill="none" stroke="#454952" strokeWidth="4" />
@@ -49,7 +50,7 @@ export function GateProfile({ streetDepthMm, crestMm, insideDepthMm, paused }) {
             stroke="#102f46" strokeWidth="2" />
         ))}
         {overflow && (
-          <g transform={`translate(150 ${y(outside) - 9})`}>
+          <g transform={`translate(150 ${y(outsideMm) - 9})`}>
             <path className="gate-profile-flow" d="M-20 0H20M13 -5L20 0L13 5" fill="none"
               stroke="#075171" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
           </g>

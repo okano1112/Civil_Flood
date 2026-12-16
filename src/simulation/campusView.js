@@ -31,10 +31,11 @@ export function camera(plan, focus) {
   const raw = ([x, y], z = 0) => [x * C + y * S, tilt * (y * C - x * S - z * lift)];
   if (focus === "gate" || focus === "pond") {
     const pond = focus === "pond";
-    const [cx,cy] = raw(pond ? [1482,1001] : [1298,920]);
-    zoom = pond ? 5.5 : 2.62;
+    // Keep both road approaches and the interior junctions in the same shot.
+    const [cx,cy] = raw(pond ? [1482,1001] : [1413,1005]);
+    zoom = pond ? 5.5 : 2.4;
     tx = FRAME.width / 2 - zoom * cx;
-    ty = FRAME.height * (pond ? 0.55 : 0.61) - zoom * cy;
+    ty = FRAME.height * (pond ? 0.55 : 0.58) - zoom * cy;
   } else if (focus) {
     // Fit the base, lifted roof and outdoor sample in both camera angles.
     const corners = FOOTPRINTS[focus.id].flatMap(p => [raw(p),raw(p,BUILDINGS[focus.id][1])]);

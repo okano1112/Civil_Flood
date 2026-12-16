@@ -1,4 +1,4 @@
-import { FRONT_GATE, MAX_STREET_MM, ROAD_LINES, SPOTS } from "./campusSurvey.js";
+import { EXIT_GATE, FRONT_GATE, MAX_STREET_MM, ROAD_LINES, SPOTS } from "./campusSurvey.js";
 import { ANNEXES, FOOTPRINTS, METRES_PER_PIXEL, PERIMETER, POND } from "./campusPlan.js";
 
 // The 1950-pixel-wide A3 sheet is padded one row to a whole number of cells.
@@ -94,11 +94,10 @@ function traceRoad(ground, chain, ramp) {
   }
 }
 
-function makeTerrain() {
+function surveyGround() {
   // Zero marks blocked cells. No building floors or pond bottoms in the surface.
   const { inlet, inside: entry, insideMm, crestMm } = FRONT_GATE;
   const ground = new Uint16Array(cols * rows);
-  const ramp = new Uint16Array(ground.length);
   const distances = new Float64Array(4);
   const levels = new Uint16Array(4);
   for (let i = 0; i < ground.length; i++) {
@@ -114,100 +113,160 @@ function makeTerrain() {
     }
   }
   for (const line of ROAD_LINES) traceRoad(ground, line);
-  for (let offset = -8; offset <= 8; offset += 4) {
-    traceRoad(ground, [[inlet[0] + offset, inlet[1], crestMm],
-      [entry[0] + offset, entry[1], insideMm]], ramp);
-  }
   for (const [x, y, mm] of SPOTS) {
     const i = indexOf([x, y]);
     if (ground[i]) ground[i] = mm;
   }
+  return ground;
+}
 
-  // Bucketed priority flood. Each cell opens at the lowest possible maximum
-  // ground elevation along any connected path from the gate. Within the same
-  // elevation bucket, walk the front outwards in FIFO order.
+// Only the narrow entrance profiles depend on the user-calibrated crests.
+// Cache the surveyed ground separately from these two short ramps.
+let survey;
+let terrain;
+function makeTerrain(crestMm, exitCrestMm) {
+  survey ??= surveyGround();
+  const ground = survey.slice();
+  function rampFor(gate, crest) {
+    const ramp = new Uint16Array(ground.length);
+    const { inlet, inside, insideMm } = gate;
+    for (let offset = -8; offset <= 8; offset += CAMPUS.cell) {
+      traceRoad(ground, [[inlet[0] + offset, inlet[1], crest],
+        [inside[0] + offset, inside[1], insideMm]], ramp);
+    }
+    for (let i = 0; i < ramp.length; i++) {
+      if (ramp[i]) ground[i] = insideMm + Math.round(ramp[i] / 1000 * (crest - insideMm));
+    }
+    ground[indexOf(inside)] = insideMm;
+    return ramp;
+  }
+  const rampA = rampFor(FRONT_GATE, crestMm);
+  const rampB = rampFor(EXIT_GATE, exitCrestMm);
+  return {
+    ground, crestMm, exitCrestMm,
+    a: priorityFlood(ground, FRONT_GATE, rampA),
+    b: priorityFlood(ground, EXIT_GATE, rampB),
+  };
+}
+
+// Each source has its own spill elevations. Only its own overtopped ramp
+// can be descended immediately. The other ramp remains ordinary terrain.
+function priorityFlood(ground, gate, ramp) {
   const order = [];
   const opensAt = new Uint16Array(ground.length);
-  const start = indexOf(inlet);
+  const start = indexOf(gate.inlet);
+  const base = Math.min(gate.insideMm, ground[start]);
   const queues = [];
-  queues[insideMm] = [start];
-  opensAt[start] = insideMm;
-  for (let level = insideMm; level < queues.length; level++) {
+  queues[base] = [start];
+  opensAt[start] = base;
+  for (let level = base; level < queues.length; level++) {
     if (!queues[level]) continue;
     for (const i of queues[level]) {
       order.push(i);
       for (const next of [i - 1, i + 1, i - cols, i + cols]) {
         if (!ground[next] || opensAt[next]) continue;
-        // Once the exterior crest is overtopped the ramp is a downhill inlet.
-        const barrier = Math.max(level, ramp[next] ? insideMm : ground[next]);
+        // A calibrated gate can also slope uphill towards the campus.
+        const barrier = Math.max(level, ramp[next] ? Math.min(ground[next], gate.insideMm) : ground[next]);
         opensAt[next] = barrier;
         (queues[barrier] ??= []).push(next);
       }
     }
   }
-  return { ground, ramp, opensAt, order };
+  return { ramp, opensAt, order, base };
 }
 
-let terrain;
 export function parseStreetMm(text) {
   if (typeof text !== "string" || !/^(?:\d+(?:\.\d?)?|\.\d)$/.test(text)) return null;
   const mm = Math.round(Number(text) * 10);
   return mm <= MAX_STREET_MM ? mm : null;
 }
 
-// Depth is measured above Phahonyothin Road, never a canal reading or MSL.
-// Progress is presentation order, not hydraulic time. At 1 the connected
-// surface has equilibrated with a continuously maintained outside water level.
-export function campusFlood(streetDepthMm, crestMm = FRONT_GATE.crestMm) {
-  if (!Number.isInteger(streetDepthMm) || streetDepthMm < 0 || streetDepthMm > MAX_STREET_MM ||
-      !Number.isInteger(crestMm) || crestMm < FRONT_GATE.roadMm || crestMm > FRONT_GATE.roadMm + MAX_STREET_MM) return null;
-  const outsideMm = FRONT_GATE.roadMm + streetDepthMm;
-  const headMm = outsideMm - crestMm;
+// Progress orders the demonstration, not real time. Start both available
+// sources at step zero and normalise each filling sequence to the same end.
+const END_STEP = 1000;
+function waveFor({ ramp, opensAt, order, base }, outsideMm) {
   let count = 0;
-  if (headMm > 0) {
-    terrain ??= makeTerrain();
-    while (count < terrain.order.length && terrain.opensAt[terrain.order[count]] < outsideMm) count++;
-  }
-  const order = count ? terrain.order.slice(0, count) : [];
+  while (count < order.length && opensAt[order[count]] < outsideMm) count++;
+  const phase = (k, level) => 70 * Math.log1p(k / 30) + level - base;
+  const duration = phase(count, outsideMm);
   const steps = new Uint16Array(count);
-  const { insideMm } = FRONT_GATE;
-  // Give the first metres at the gate visible screen time even on large floods.
-  const stepAt = (k, mm) => Math.round(70 * Math.log1p(k / 30) + mm - insideMm);
-  const maxStep = count ? stepAt(count, outsideMm) : 0;
-  for (let k = 0; k < count; k++) steps[k] = stepAt(k, terrain.opensAt[order[k]]);
+  for (let k = 0; k < count; k++) {
+    steps[k] = Math.round(END_STEP * phase(k, opensAt[order[k]]) / duration);
+  }
 
-  function frame(progress = 1) {
-    const step = Math.round(Math.min(1, Math.max(0, progress)) * maxStep);
+  function fill(step, ground, depth) {
     let cells = 0;
     while (cells < count && steps[cells] <= step) cells++;
-    // Interpolate the pool level between consecutive spill thresholds.
-    const low = cells ? terrain.opensAt[order[cells - 1]] + 1 : insideMm;
-    const high = cells < count ? terrain.opensAt[order[cells]] + 1 : outsideMm;
-    const a = steps[cells - 1] ?? 0;
-    const b = steps[cells] ?? maxStep;
-    const pool = step === maxStep ? outsideMm : Math.round(low + (high - low) * (step - a) / (b - a));
-    const depth = new Uint16Array(cols * rows);
-    let sumMm = 0;
+    const low = opensAt[order[cells - 1]] + 1;
+    const high = cells < count ? opensAt[order[cells]] + 1 : outsideMm;
+    const a = steps[cells - 1];
+    const b = steps[cells] ?? END_STEP;
+    const pool = step === END_STEP ? outsideMm : Math.round(low + (high - low) * (step - a) / (b - a));
     for (let k = 0; k < cells; k++) {
       const i = order[k];
-      const slope = terrain.ramp[i] / 1000;
-      const ground = slope ? insideMm + slope * (crestMm - insideMm) : terrain.ground[i];
-      const surface = pool + slope * (outsideMm - pool);
-      depth[i] = Math.round(surface - ground);
-      sumMm += depth[i];
+      const surface = pool + ramp[i] / 1000 * (outsideMm - pool);
+      // Both waves share one surface. A junction must never add two depths.
+      depth[i] = Math.max(depth[i], Math.round(surface - ground[i]));
     }
+  }
+  return { steps, order, fill };
+}
+
+// Merge the two monotone timelines once per input, retaining first arrival
+// for the animated edge and one copy of every cell for area and volume.
+function mergeArrivals(waves) {
+  const [a, b] = waves;
+  if (!a) return { order: [], steps: [] };
+  if (!b) return { order: a.order.slice(0, a.steps.length), steps: a.steps };
+  const seen = new Uint8Array(cols * rows);
+  const order = [], steps = [];
+  let i = 0, j = 0;
+  while (i < a.steps.length || j < b.steps.length) {
+    const front = (a.steps[i] ?? Infinity) <= (b.steps[j] ?? Infinity);
+    const wave = front ? a : b;
+    const k = front ? i++ : j++;
+    const cell = wave.order[k];
+    if (seen[cell]) continue;
+    seen[cell] = 1;
+    order.push(cell);
+    steps.push(wave.steps[k]);
+  }
+  return { order, steps };
+}
+
+// One exterior surface on Phahonyothin Road, measured relative to the road
+// at A. The road at B is 1 mm higher. Neither value is a canal/MSL reading.
+export function campusFlood(streetDepthMm, crestMm = FRONT_GATE.crestMm, exitCrestMm = EXIT_GATE.crestMm) {
+  const valid = (mm, base = 0) => Number.isInteger(mm) && mm >= base && mm <= base + MAX_STREET_MM;
+  if (!valid(streetDepthMm) || !valid(crestMm, FRONT_GATE.roadMm) || !valid(exitCrestMm, EXIT_GATE.roadMm)) return null;
+  const outsideMm = FRONT_GATE.roadMm + streetDepthMm;
+  const headMm = outsideMm - crestMm;
+  const exitHeadMm = outsideMm - exitCrestMm;
+  if (!terrain || terrain.crestMm !== crestMm || terrain.exitCrestMm !== exitCrestMm) {
+    terrain = makeTerrain(crestMm, exitCrestMm);
+  }
+  // Retain this run's terrain even if another run changes the cached crests.
+  const { ground, a, b } = terrain;
+  const waves = [];
+  if (headMm > 0) waves.push(waveFor(a, outsideMm));
+  if (exitHeadMm > 0) waves.push(waveFor(b, outsideMm));
+  const { order, steps } = mergeArrivals(waves);
+  const maxStep = waves.length ? END_STEP : 0;
+  function frame(progress = 1) {
+    const step = Math.round(Math.min(1, Math.max(0, progress)) * maxStep);
+    const depth = new Uint16Array(cols * rows);
+    for (const wave of waves) wave.fill(step, ground, depth);
+    let cells = 0, sumMm = 0;
+    while (cells < steps.length && steps[cells] <= step) sumMm += depth[order[cells++]];
     return {
-      cols, rows, order, cells, depth, steps, step, maxStep, streetDepthMm, headMm, crestMm,
+      cols, rows, order, cells, depth, steps, step, maxStep,
+      streetDepthMm, headMm, crestMm, exitHeadMm, exitCrestMm,
       area: cells * CELL_M2, volume: sumMm * CELL_M2 / 1000,
-      groundAt: (point) => {
-        const i = indexOf(point);
-        const map = terrain ??= makeTerrain();
-        return map.ramp[i] ? insideMm + Math.round(map.ramp[i] / 1000 * (crestMm - insideMm)) : map.ground[i];
-      },
+      groundAt: (point) => ground[indexOf(point)],
       depthAt: (point) => depth[indexOf(point)],
     };
   }
-  return { headMm, frame };
+  return { headMm, exitHeadMm, frame };
 }
 
 // Public station data describes the canal only. Never infer the gate water level from it.

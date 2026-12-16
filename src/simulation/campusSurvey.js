@@ -5,7 +5,14 @@ export const FRONT_GATE = {
   roadMm: 1021, crestMm: 1269, insideMm: 907,
   street: [1282, 1085], inlet: [1316, 1000], inside: [1296, 926],
 };
+// B is the vehicle exit on the other side of the pond. Use the first survey
+// spot inside each opening as a provisional crest until the sill is measured.
+export const EXIT_GATE = {
+  roadMm: 1022, crestMm: 1323, insideMm: 1208,
+  street: [1602, 1279], inlet: [1639, 1190], inside: [1641, 1126],
+};
 export const GATE_RISE_MM = FRONT_GATE.crestMm - FRONT_GATE.roadMm;
+export const EXIT_RISE_MM = EXIT_GATE.crestMm - EXIT_GATE.roadMm;
 export const MAX_STREET_MM = 1000;
 
 // First-floor spots are only comparisons. Multiple readings are distinct surveyed
@@ -16,7 +23,7 @@ export const FLOORS_MM = {
 };
 
 // Survey symbols manually digitised at [sheet x, sheet y, local elevation in mm].
-// The gate is added separately so its assumed crest remains adjustable.
+// The crest at A is added separately. B also appears on the exit road chain.
 export const POND_TURN = [1326,893,855];
 export const PARKING_TURN = [1250,796,958];
 const inside = [...FRONT_GATE.inside, FRONT_GATE.insideMm];
@@ -26,7 +33,8 @@ export const ROAD_LINES = [
     [1296,576,1189], [1296,519,1269], [1296,466,1349], [1296,394,1222]],
   // Right turn along the pond, then the side road beside 4 and 5.
   [POND_TURN, [1402,893,867], [1474,893,927], [1540,893,1009], [1608,893,1079]],
-  [[1639,1190,1323], [1641,1126,1208], [1641,1074,1223], [1641,1023,1156],
+  [[...EXIT_GATE.inlet, EXIT_GATE.crestMm], [...EXIT_GATE.inside, EXIT_GATE.insideMm],
+    [1641,1074,1223], [1641,1023,1156],
     [1641,979,1108], [1640,926,1087], [1635,861,1068], [1638,795,1126],
     [1636,725,1155], [1635,649,1205], [1635,566,1188], [1634,488,1189], [1633,414,1189]],
   // Left turn behind building 2 into parking 8/1 and up towards 8/2.

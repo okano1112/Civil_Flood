@@ -30,9 +30,13 @@
   border: 1px solid #ffffffa6; padding: 0.25rem 0.48rem; border-radius: 0.4rem; font-size: 0.88rem; font-weight: 660;
   box-shadow: 0 2px 7px #0e2d3d33; pointer-events: none; white-space: nowrap;
 }
-.campus-inlet { transform: translate(1.3rem, -28%); color: #fff0ac; }
-.campus-spot span::before, .campus-inlet span::before { content: "· "; }
-.campus-inlet::after { content: ""; position: absolute; width: 1rem; right: 100%; top: 32%; height: 3px; background: #ffce54; box-shadow: 0 1px 3px #061726; }
+.campus-inlet { --lead: max(.75rem, 1.6cqw); transform: translate(var(--lead), -32%); color: #fff0ac; }
+.campus-inlet[data-active=true] { background: #025b80; border-color: white; color: white; }
+.campus-inlet b { font-weight: 760; }
+.campus-spot span::before, .campus-inlet > span::before { content: "· "; }
+.campus-inlet::after { content: ""; position: absolute; width: var(--lead); right: 100%; top: 32%; height: 3px; background: #ffce54; box-shadow: 0 1px 3px #061726; }
+.campus-map[data-zoom=true] .campus-inlet { --lead: 3.7cqw; transform: translate(calc(-100% - var(--lead)), -32%); }
+.campus-map[data-zoom=true] .campus-inlet::after { left: 100%; right: auto; }
 .campus-road { left: 45%; bottom: 1%; transform: translateX(-50%); }
 .campus-bts { left: 1.5%; bottom: 5.7%; }
 .campus-pond-title { left: 2%; bottom: 3%; }
@@ -66,9 +70,16 @@
 .campus-spot.parking::after { right: -.75rem; transform: translate(50%,-50%); }
 .campus-spot.pond { transform: translate(.75rem,-50%); }
 .campus-spot.pond::after { left: -.75rem; transform: translate(-50%,-50%); }
+.campus-spot.exit { transform: translate(-50%, calc(-100% - .75rem)); }
+.campus-spot.exit::after { top: calc(100% + .75rem); left: 50%; transform: translate(-50%,-50%); }
 @container (max-width: 920px) {
   .campus-marker { width: 4.5cqw; height: 4.5cqw; }
   .campus-marker span { width: 1.6rem; height: 1.6rem; font-size: 0.875rem; }
+}
+@container (max-width: 800px) {
+  .campus-inlet b span { display: none; }
+  .campus-spot.parking { transform: translate(-70%, calc(-100% - .5rem)); }
+  .campus-spot.parking::after { top: calc(100% + .5rem); right: 30%; }
 }
 @container (max-width: 630px) {
   .campus-map .campus-signature { gap: .45rem; }
@@ -79,17 +90,15 @@
   .campus-map > svg circle { r: 21px; stroke-width: 8px; }
   .campus-inlet, .campus-road, .campus-spot, .campus-bts, .campus-pond-title { font-size: .79rem; padding: .12rem .28rem; line-height: 1.26; }
   .campus-road { left: 44%; }
-  .campus-inlet { transform: translate(.75rem,-30%); }
-  .campus-inlet::after { width: .65rem; }
   .campus-spot, .campus-inlet { flex-direction: column; gap: 0; }
-  .campus-spot span::before, .campus-inlet span::before { content: none; }
+  .campus-spot span::before, .campus-inlet > span::before { content: none; }
 }
 @container (max-width: 445px) {
   .campus-signature span, .campus-tools svg { display: none; }
   .campus-tools { gap: .24rem; }
   .campus-tools button { padding: .23rem .38rem; }
-  .campus-spot { margin-top: -.55rem; }
-  .campus-spot::after { top: calc(50% + .55rem); }
+  .campus-spot.pond { margin-top: -.55rem; }
+  .campus-spot.pond::after { top: calc(50% + .55rem); }
   .campus-bts { display: none; }
   .campus-road { left: 2%; transform: none; }
 }

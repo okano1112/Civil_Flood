@@ -29,7 +29,8 @@
 .flood-controls .button:disabled { cursor: default; background: #f5f5f7; color: var(--muted); border-color: var(--border); }
 .canal-controls { max-width: 35rem; margin-bottom: 1rem; }
 .canal-controls p { margin-block: 0.55rem; }
-.flood-controls .gate-profile { margin-top: 0.9rem; }
+.gate-rises { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .5rem; }
+.gate-rises input { width: 100%; min-height: 44px; border: 1px solid var(--control-border); border-radius: .5rem; padding: .4rem .6rem; font-weight: 700; }
 .gate-calibration { margin-top: 0.45rem; font-size: 0.9rem; }
 .gate-calibration summary { cursor: pointer; padding-block: 0.5rem; font-weight: 640; }
 .gate-calibration .flood-hint { margin-bottom: 0.55rem; }
@@ -45,6 +46,7 @@
   .flood-content { grid-template-columns: minmax(0,1fr); }
   .flood-controls { padding-top: 0.9rem; border-top: 1px solid var(--border); }
   .flood-presets { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .gate-presets { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @container (max-width: 540px) {
   .flood-lab-heading h2 { font-size: 0.95rem; }

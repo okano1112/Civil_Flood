@@ -4,7 +4,7 @@ import { formatDate } from "@/lib/format";
 import { drawGround, drawStructures } from "./campusLandscape";
 import { BUILDINGS, FRAME, camera } from "./campusView";
 import { CAMPUS, CAMPUS_POINTS, stationLevels } from "./campusFlood";
-import { FLOORS_MM, FRONT_GATE, PARKING_TURN, POND_TURN } from "./campusSurvey";
+import { EXIT_GATE, FLOORS_MM, FRONT_GATE, PARKING_TURN, POND_TURN } from "./campusSurvey";
 import "./campus-scene.css";
 
 function WaterLayer({ flood, progress, view }) {
@@ -71,25 +71,31 @@ const BUILDING_TWO = CAMPUS_POINTS.find((p) => p.id === 2);
 const position = ([x,y]) => ({left: x/FRAME.width*100+"%",top: y/FRAME.height*100+"%"});
 const visible = ([x,y]) => x>45 && x<FRAME.width-45 && y>45 && y<FRAME.height-45;
 
-function GateFlow({ view, flood }) {
+function GateFlow({ view, flood, gates }) {
   if (!flood?.streetDepthMm) return null;
-  const xy = (p) => view.point(p).join(",");
-  const path = (points) => "M"+points.map(xy).join(" L");
-  const gate = FRONT_GATE.inlet;
-  const water = `M${xy([1210,1030])} Q${xy([1271,1058])} ${xy([1303,989])} L${xy([1334,1005])} Q${xy([1318,1076])} ${xy([1380,1119])}Z`;
+  const path = (points) => "M" + points.map(p => view.point(p).join(",")).join(" L");
+  const flowing = gates.filter(gate => gate.active);
   return (
     <svg viewBox="0 0 2000 1140" aria-hidden="true">
       <path d={path([[-200,275],[2300,1594]])} stroke="#029ed8" opacity=".66" strokeWidth={45*view.zoom} />
-      {flood.cells>0 && (
-        <g className="campus-surge" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d={water} fill="#12c4ee" opacity=".53" />
-          <path className="campus-route" d={`M${xy([1252,1053])} Q${xy([1281,1058])} ${xy([1304,1002])}
-            M${xy(FRONT_GATE.street)} L${xy(gate)} M${xy([1321,1090])} Q${xy([1320,1057])} ${xy([1329,1012])}`}
-            stroke="white" strokeWidth={3.5*view.zoom} strokeDasharray="5 12" />
-          {flood.depthAt([1402,893])>0 && <path className="campus-route" stroke="#fff" strokeWidth={2.6*view.zoom}
-            strokeDasharray="6 11" d={path([[1306,967],FRONT_GATE.inside,POND_TURN,[1402,893]])} />}
-          {flood.depthAt([1190,763])>0 && <path className="campus-route" stroke="#fff" strokeWidth={2.6*view.zoom}
-            strokeDasharray="6 11" d={path([FRONT_GATE.inside,[1289,832],PARKING_TURN,[1190,763]])} />}
+      {flowing.map(({ code, point, site }) => (
+        <g className="campus-surge" data-gate={code} key={code} fill="none" strokeLinecap="round">
+          {/* Both driveways face the same street. B has a narrower opening. */}
+          <g transform={`translate(${point.join(" ")}) scale(${view.zoom * (code === "A" ? 1 : .72)} ${view.zoom * view.tilt})`}>
+            <path d="M-72 73 Q-20 66 -18 0 H18 Q20 66 72 73Z" fill="#12c4ee" opacity=".67" />
+            <path className="campus-route" d="M-31 70 Q-9 53 -11 0 M9 75 L0 0 M36 70 Q14 48 11 0"
+              stroke="white" strokeWidth="4" strokeDasharray="6 8" />
+          </g>
+          {flood.depthAt(site.inside) > 0 && <path className="campus-route" stroke="white" strokeWidth={3*view.zoom}
+            strokeDasharray="6 8" d={path([site.inlet, site.inside])} />}
+        </g>
+      ))}
+      {/* When the two fronts meet, the depth grid cannot determine which way
+          the water travels along the pond. Only indicate the two inflows. */}
+      {flowing.length === 1 && flowing[0].site === FRONT_GATE && (
+        <g fill="none" stroke="#fff" strokeWidth={2.6*view.zoom} strokeLinecap="round" strokeDasharray="6 8">
+          {flood.depthAt([1402,893]) > 0 && <path className="campus-route" d={path([FRONT_GATE.inside,POND_TURN,[1402,893]])} />}
+          {flood.depthAt([1190,763]) > 0 && <path className="campus-route" d={path([FRONT_GATE.inside,[1289,832],PARKING_TURN,[1190,763]])} />}
         </g>
       )}
     </svg>
@@ -100,7 +106,12 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
   const [plan,setPlan] = useState(false);
   const view = useMemo(() => camera(plan,focus), [plan,focus]);
   const zoomed = focus === "gate";
-  const gate = view.point(FRONT_GATE.inlet);
+  const gates = [
+    { code: "A", name: "ทางเข้า", site: FRONT_GATE, point: view.point(FRONT_GATE.inlet),
+      active: flood?.headMm > 0, crest: flood?.crestMm },
+    { code: "B", name: "ทางออก", site: EXIT_GATE, point: view.point(EXIT_GATE.inlet),
+      active: flood?.exitHeadMm > 0, crest: flood?.exitCrestMm },
+  ];
   const sample = view.point(selected.point);
   const marker = (p) => {
     // The media centre is tucked behind 9. Keep its number above the west end.
@@ -116,7 +127,7 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
 
   return (
     <div className="campus-viewport" data-focused={Boolean(focus)}
-      role="group" aria-label="ผัง ม.ศรีปทุม บางเขน ประตูหลักอยู่ระหว่างอาคาร 2 กับสระน้ำ ติดถนนพหลโยธิน">
+      role="group" aria-label="ผัง ม.ศรีปทุม บางเขน ด้านถนนพหลโยธิน ประตู A ทางเข้าใกล้อาคาร 2 และประตู B ทางออกอีกฝั่งของสระ">
       <div className="campus-tools">
         <button type="button" onClick={() => {
           if (!focus) onSelect(BUILDING_TWO);
@@ -126,7 +137,7 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
         </button>
         {(zoomed || focus === "pond") && (
           <button type="button" onClick={() => setFocus(zoomed ? "pond" : "gate")}>
-            {zoomed ? "ขยายสระ" : "ประตูหลัก"}
+            {zoomed ? "ขยายสระ" : "ประตู A และ B"}
           </button>
         )}
         <button type="button" onClick={() => setPlan(!plan)} aria-pressed={plan}>
@@ -136,16 +147,19 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
       <div className="campus-map" data-paused={paused} data-zoom={zoomed}>
         <SiteLayer view={view} draw={drawGround} />
         {Boolean(flood?.cells) && <WaterLayer flood={flood} progress={progress} view={view} />}
-        <GateFlow view={view} flood={flood} />
+        <GateFlow view={view} flood={flood} gates={gates} />
         <SiteLayer view={view} draw={drawStructures} />
         <svg viewBox="0 0 2000 1140" aria-hidden="true" fill="none" strokeLinecap="round">
-          {flood && visible(gate) && (
-            <g transform={`translate(${gate.join(" ")}) scale(${view.zoom})`}>
+          {flood && gates.map(({ code, point, active }) => visible(point) && (
+            <g key={code} transform={`translate(${point.join(" ")}) scale(${view.zoom})`}>
               <path d="M-27 0H27" stroke="#17334e" strokeWidth="10" />
               <path d="M-27 0H27" stroke="#ffce54" strokeWidth="6" strokeDasharray="7 6" />
-              {flood.cells>0 && <path d="M3 19L-3 -22M-15 -6L-3 -22L12 -9" stroke="#fff" strokeWidth="5" />}
+              {active && <g strokeLinejoin="round">
+                <path d="M4 21L0 0L-12 -23M-16 -6L-12 -23L5 -16" stroke="#075579" strokeWidth="11" />
+                <path d="M4 21L0 0L-12 -23M-16 -6L-12 -23L5 -16" stroke="#fff" strokeWidth="6" />
+              </g>}
             </g>
-          )}
+          ))}
           {flood && visible(sample) && (
             <g stroke="#102f46">
               <path d={`M${mx} ${my} L${sx} ${sy}`} strokeWidth="7" />
@@ -162,9 +176,15 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
         {zoomed && flood && <>
           <span className="campus-spot parking" style={position(view.point(PARKING_TURN))}>ลาน 8/1 <span>{level(PARKING_TURN[2])} ม.</span></span>
           <span className="campus-spot pond" style={position(view.point(POND_TURN))}>เลียบสระ <span>{level(POND_TURN[2])} ม.</span></span>
+          <span className="campus-spot exit" style={position(view.point(EXIT_GATE.inside))}>ถนนด้านใน B <span>{level(EXIT_GATE.insideMm)} ม.</span></span>
         </>}
         {(!focus || zoomed) && <>
-          <span className="campus-inlet" style={position(gate)}>ประตูหลัก {zoomed && flood && <span>{level(flood.crestMm)} ม.</span>}</span>
+          {gates.map(({ code, name, point, active, crest }) => (
+            <span key={code} className="campus-inlet" style={position(point)} data-gate={code} data-active={active}>
+              <b>{code}<span> {name}</span></b>
+              {zoomed && flood && <span>{level(crest)} ม.</span>}
+            </span>
+          ))}
           <span className="campus-road">ถนนพหลโยธิน</span>
         </>}
         {!focus && <span className="campus-bts">BTS บางบัว</span>}
@@ -241,7 +261,7 @@ export function LiveCampus({ station }) {
       {levels ? (
         <>
           <p className="body-text">ระดับน้ำคลอง {station.waterLevel.toFixed(2)} และ{station.bankLabel} {station.bank.toFixed(2)} ม.รทก. · {formatDate(station.measuredAt)} น.</p>
-          <p className="panel-note">ประตูหน้าอยู่ติดอาคาร 2 ขณะนี้ยังไม่มีค่าระดับน้ำที่ประตู จึงใช้ค่าจากคลองยืนยันสภาพน้ำท่วมในมหาวิทยาลัยไม่ได้</p>
+          <p className="panel-note">ประตู A อยู่ข้างอาคาร 2 และประตู B อยู่ที่ทางออกอีกฝั่งของสระ ขณะนี้ยังไม่มีค่าระดับน้ำที่ประตู จึงใช้ค่าจากคลองยืนยันสภาพน้ำท่วมในมหาวิทยาลัยไม่ได้</p>
           <CampusScene />
         </>
       ) : (

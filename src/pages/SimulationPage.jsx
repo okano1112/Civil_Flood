@@ -4,7 +4,7 @@ import { ArrowRight, FileJson, RotateCcw, Waves } from "lucide-react";
 import { useDashboard } from "@/data/dashboard";
 import { stageLabel } from "@/simulation/CampusScene";
 import { GateLab } from "@/simulation/GateLab";
-import { GATE_RISE_MM, MAX_STREET_MM, SPOTS } from "@/simulation/campusSurvey";
+import { EXIT_RISE_MM, GATE_RISE_MM, MAX_STREET_MM, SPOTS } from "@/simulation/campusSurvey";
 import { stationLevels, DEMO_BANK_CM, LEVEL_RANGE, parseLevelCm } from "@/simulation/campusFlood";
 import "./simulation.css";
 import { PageHeading, Panel } from "@/components/Monitoring";
@@ -128,7 +128,7 @@ export default function SimulationPage() {
   const [searchParams] = useSearchParams();
   const { snapshot } = useDashboard();
   const live = stationLevels(snapshot?.water);
-  const [gate, setGate] = useState({ streetDepthMm: 200, riseMm: GATE_RISE_MM, animate: false });
+  const [gate, setGate] = useState({ streetDepthMm: 200, riseMm: GATE_RISE_MM, exitRiseMm: EXIT_RISE_MM, animate: false });
   const [override, setOverride] = useState(null);
   const [draft, setDraft] = useState(null);
   const [sensor, setSensor] = useState(() => parseSimulationCm(searchParams.get("sensor"), SENSOR_RANGE) ?? SENSOR_RANGE.initial);
@@ -153,7 +153,7 @@ export default function SimulationPage() {
         <CanalControls stage={stage} reference={reference} live={live} reset={reset} draft={draft} setDraft={setDraft}
           apply={(next, base) => setOverride({ stage: next, reference: base })}
           onCopy={(mm) => {
-            setGate({ streetDepthMm: mm, riseMm: gate.riseMm, animate: true });
+            setGate({ ...gate, streetDepthMm: mm, animate: true });
             document.querySelector(".flood-lab").scrollIntoView({ block: "start" });
           }} />
         {fitsLegacyCase ? (
@@ -185,8 +185,10 @@ export default function SimulationPage() {
       </details>
       <details className="panel flood-more">
         <summary>วิธีอ่านผลและข้อจำกัด</summary>
-        <p className="body-text">กรอกความลึกน้ำบนถนนพหลโยธินตรงทางเข้า แล้วกดจำลอง ถนน 1.021 ม. ถึงจุดปากประตู 1.269 ม. ต่างกัน 24.8 ซม. ใช้จุดนี้แทนสันหลังเต่า ปรับได้หากทราบความสูงจริง</p>
-        <p className="body-text">เมื่อข้ามสัน น้ำลงสู่ถนนด้านใน 0.907 ม. แยกไปทางสระ 0.855 ม. และลาน 8/1 ที่ 0.958 ม. เลื่อนแถบใต้ภาพเพื่อดูแต่ละช่วง เลือกอาคารเพื่อเทียบผิวน้ำข้างอาคารกับพื้นชั้น 1 การสูงกว่าพื้นยังไม่ได้ยืนยันว่ามีน้ำในอาคาร</p>
+        <p className="body-text">จำลองน้ำจากถนนพหลโยธินเข้าทาง A ข้างอาคาร 2 และ B ฝั่งทางออกอีกด้านของสระเท่านั้น กรอกความลึกหน้า A เพียงจุดเดียว ระบบสมมติให้ผิวน้ำภายนอกสูงเท่ากันทั้งสองฝั่ง</p>
+        <p className="body-text">ค่าเริ่มต้นใช้ระดับปาก A 1.269 ม. และ B 1.323 ม. แทนสันชั่วคราว เมื่อวัดจากพื้นถนนหน้า A ที่ 1.021 ม. น้ำต้องลึกเกิน 24.8 และ 30.2 ซม. ตามลำดับจึงผ่านได้ ถ้าวัดจากพื้นถนนหน้า B ที่ 1.022 ม. สัน B จะสูง 30.1 ซม.</p>
+        <p className="body-text">ลองกด “ล้น A และ B” เพื่อดูน้ำเข้าทั้งสองทาง เส้นทางจาก A ผ่านถนนด้านใน 0.907 ม. ส่วน B ผ่านจุด 1.208 ม. น้ำด้านในอาจมาถึงอีกประตูก่อนที่ประตูนั้นจะล้น ระบบนับพื้นที่และปริมาตรส่วนที่ซ้อนกันครั้งเดียว</p>
+        <p className="body-text">เลื่อนแถบใต้ภาพเพื่อดูแต่ละช่วง เลือกอาคารเพื่อเทียบผิวน้ำข้างอาคารกับพื้นชั้น 1 การสูงกว่าพื้นยังไม่ได้ยืนยันว่ามีน้ำในอาคาร</p>
         <p className="body-text">กดมุมผังเพื่อดูถนนที่อาคารบังอยู่ หรือกดขยายประตูแล้วเลือกขยายสระเพื่อดูทางเลียบสระน้ำพุ รูปทรงและความสูงอาคารเป็นภาพจำลอง เลข 8 และ 12 อ้างอิงผังเดิมของมหาวิทยาลัย</p>
         <p className="body-text">ระบบประมาณระดับพื้นระหว่างจุดวัด {SPOTS.length} จุดในแปลน โดยอ่านค่าเป็นเมตร ยังไม่ยืนยันว่าใช้หมุดเดียวกับสถานีคลอง พื้นที่และปริมาตรใช้เพื่อสาธิตเท่านั้น ไม่ใช้พยากรณ์น้ำท่วม</p>
       </details>
