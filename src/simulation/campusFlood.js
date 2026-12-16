@@ -1,71 +1,73 @@
 import { FRONT_GATE, MAX_STREET_MM, ROAD_LINES, SPOTS } from "./campusSurvey.js";
+import { ANNEXES, FOOTPRINTS, METRES_PER_PIXEL, PERIMETER, POND } from "./campusPlan.js";
 
-// Approximate scale on the illustration. See docs/CAMPUS_FLOOD.md for the street baseline.
-export const CAMPUS = { width: 1639, height: 960, cell: 4, inlet: FRONT_GATE.inlet };
-export const CELL_M2 = (CAMPUS.cell * 0.24) ** 2;
+// The 1950-pixel-wide A3 sheet is padded one row to a whole number of cells.
+export const CAMPUS = { width: 1950, height: 1380, cell: 4, inlet: FRONT_GATE.inlet };
+export const CELL_M2 = (CAMPUS.cell * METRES_PER_PIXEL) ** 2;
 const cols = Math.ceil(CAMPUS.width / CAMPUS.cell);
 const rows = Math.ceil(CAMPUS.height / CAMPUS.cell);
 const indexOf = ([x, y]) => Math.floor(y / CAMPUS.cell) * cols + Math.floor(x / CAMPUS.cell);
 
-// Roof labels and nearby outdoor sampling points. The top-down reference has no 8 or 12.
+// Ground positions under roof labels and neighbouring outdoor survey spots.
 export const CAMPUS_POINTS = [
-  { id: 1, roof: [748, 719], point: [817, 650] },
-  { id: 2, roof: [990, 810], point: FRONT_GATE.inside },
-  { id: 3, roof: [1495, 520], point: [1506, 595] },
-  { id: 4, roof: [1407, 539], point: [1395, 618] },
-  { id: 5, roof: [1175, 442], point: [1102, 553] },
-  { id: 6, roof: [1263, 142], point: [1262, 268] },
-  { id: 7, roof: [1380, 342], point: [1323, 431] },
-  { id: 9, roof: [1093, 260], point: [1020, 393] },
-  { id: 10, roof: [873, 334], point: [838, 464] },
-  { id: 11, roof: [442, 655], point: [697, 558] },
+  { id: 1, roof: [875, 630], point: [1021, 705] },
+  { id: 2, roof: [1103, 878], point: FRONT_GATE.inside },
+  { id: 3, roof: [1780, 790], point: [1730, 760] },
+  { id: 4, roof: [1689, 767], point: [1638, 795] },
+  { id: 5, roof: [1490, 529], point: [1295, 645] },
+  { id: 6, roof: [1717, 205], point: [1722, 318] },
+  { id: 7, roof: [1730, 532], point: [1635, 566] },
+  { id: 8, roof: [1130, 210], point: [1157, 332] },
+  { id: 9, roof: [1486, 294], point: [1449, 394] },
+  { id: 10, roof: [1245, 209], point: [1206, 332] },
+  { id: 11, roof: [616, 383], point: [591, 501] },
+  // Use the surveyed junction at the end of the rear lane. The spot directly
+  // behind the media centre projects onto its roof in the elevation view.
+  { id: 12, roof: [1484, 172], point: [1349, 126] },
 ];
 
-const perimeter = [
-  [580,390],[1296,36],[1550,555],[1580,628],[1623,842],[80,842],[104,740],[647,486],
-];
-const obstacles = [
-  // Roofs and the pond are impermeable in this demonstration.
-  [[642,759],[643,735],[655,735],[652,705],[690,671],[687,659],[716,638],[735,638],[737,630],[788,633],[784,645],[816,666],[806,678],[842,705],[839,732],[849,733],[848,765],[833,766],[797,811],[770,810],[770,838],[720,838],[720,812],[690,814],[655,770]],
-  [[850,788],[1128,789],[1128,836],[850,834]],
-  [[1436,470],[1495,447],[1549,565],[1492,591]],
-  [[1352,498],[1413,473],[1467,583],[1405,615]],
-  [[1038,411],[1230,322],[1238,337],[1243,334],[1320,486],[1302,494],[1303,503],[1235,532],[1229,514],[1200,528],[1203,547],[1130,586]],
-  [[1165,130],[1186,119],[1178,108],[1296,54],[1356,168],[1294,199],[1300,219],[1247,250],[1240,236],[1224,244]],
-  [[1284,283],[1390,234],[1482,420],[1371,471]],
-  [[954,228],[1144,138],[1232,303],[1045,398]],
-  [[749,337],[770,326],[759,315],[901,245],[906,254],[936,239],[973,302],[964,306],[991,356],[834,440],[816,400],[794,414]],
-  [[202,715],[483,590],[479,584],[650,510],[675,556],[665,561],[697,620],[493,729],[486,716],[384,777],[365,799],[333,811],[297,810],[263,793],[242,753],[222,762]],
-  [[1171,754],[1398,656],[1480,830],[1214,833]],
-];
-
-function inside(x, y, polygon) {
-  let contained = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [ax, ay] = polygon[i];
-    const [bx, by] = polygon[j];
-    if ((ay > y) !== (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay)) contained = !contained;
-  }
-  return contained;
+// Reject distant polygons before testing their edges against each 4 px cell.
+function makeMask(polygon) {
+  const xs = polygon.map(([x]) => x);
+  const ys = polygon.map(([, y]) => y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  return (x, y) => {
+    if (x < minX || x > maxX || y < minY || y > maxY) return false;
+    let contained = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const [ax, ay] = polygon[i];
+      const [bx, by] = polygon[j];
+      if ((ay > y) !== (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay)) contained = !contained;
+    }
+    return contained;
+  };
 }
 
-// Interpolate only ground points. Inverse squared distance to the four nearest
-// observations keeps an isolated low road from pulling down the whole campus.
-function estimateMm(x, y) {
-  const nearest = [];
-  for (const [px, py, mm] of SPOTS) {
-    const d2 = (x - px) ** 2 + (y - py) ** 2;
-    if (!d2) return mm;
-    if (nearest.length === 4 && d2 >= nearest[3].d2) continue;
-    let pos = 0;
-    while (pos < nearest.length && nearest[pos].d2 <= d2) pos++;
-    nearest.splice(pos, 0, { d2, mm });
-    if (nearest.length > 4) nearest.pop();
+const inCampus = makeMask(PERIMETER);
+const obstacles = [...Object.values(FOOTPRINTS), ...Object.values(ANNEXES), POND].map(makeMask);
+
+// Interpolate only ground points. Reuse the four nearest spot slots throughout
+// the raster pass to avoid allocating a candidate list per outdoor cell.
+function estimateMm(x, y, distances, levels) {
+  distances.fill(Infinity);
+  for (const spot of SPOTS) {
+    const d2 = (x - spot[0]) ** 2 + (y - spot[1]) ** 2;
+    if (!d2) return spot[2];
+    if (d2 >= distances[3]) continue;
+    let pos = 3;
+    while (pos > 0 && d2 < distances[pos - 1]) {
+      distances[pos] = distances[pos - 1];
+      levels[pos] = levels[pos - 1];
+      pos--;
+    }
+    distances[pos] = d2;
+    levels[pos] = spot[2];
   }
   let sum = 0, weight = 0;
-  for (const spot of nearest) {
-    sum += spot.mm / spot.d2;
-    weight += 1 / spot.d2;
+  for (let i = 0; i < distances.length; i++) {
+    sum += levels[i] / distances[i];
+    weight += 1 / distances[i];
   }
   return Math.round(sum / weight);
 }
@@ -83,8 +85,10 @@ function traceRoad(ground, chain, ramp) {
       if (!ground[i]) continue;
       ground[i] = Math.round(z + t * (endZ - z));
       if (ramp) {
-        const centerY = (Math.floor(i / cols) + 0.5) * CAMPUS.cell;
-        ramp[i] = Math.round((centerY - endY) / (y - endY) * 1000);
+        // Use endpoint rows, since the crest symbol lies on a grid boundary.
+        const entryRow = Math.floor(endY / CAMPUS.cell);
+        const crestRow = Math.floor(y / CAMPUS.cell);
+        ramp[i] = Math.round((Math.floor(i / cols) - entryRow) / (crestRow - entryRow) * 1000);
       }
     }
   }
@@ -95,15 +99,17 @@ function makeTerrain() {
   const { inlet, inside: entry, insideMm, crestMm } = FRONT_GATE;
   const ground = new Uint16Array(cols * rows);
   const ramp = new Uint16Array(ground.length);
+  const distances = new Float64Array(4);
+  const levels = new Uint16Array(4);
   for (let i = 0; i < ground.length; i++) {
     const x = (i % cols + 0.5) * CAMPUS.cell;
     const y = (Math.floor(i / cols) + 0.5) * CAMPUS.cell;
-    if (!inside(x, y, perimeter) || obstacles.some((polygon) => inside(x, y, polygon))) continue;
-    ground[i] = estimateMm(x, y);
+    if (!inCampus(x, y) || obstacles.some((blocked) => blocked(x, y))) continue;
+    ground[i] = estimateMm(x, y, distances, levels);
     // Grade the frontage up to the gate. Otherwise the low pond-road spots
     // extrapolate through the shoulder and pool alongside the crest first.
-    if (y > entry[1] && x > 1128 && x < 1218) {
-      const t = (y - entry[1]) / (inlet[1] - entry[1]);
+    if (y > entry[1] && x > 1240 && x < 1385) {
+      const t = Math.min(1, (y - entry[1]) / (inlet[1] - entry[1]));
       ground[i] = Math.max(ground[i], Math.round(insideMm + t * (crestMm - insideMm)));
     }
   }

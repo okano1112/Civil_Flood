@@ -4,7 +4,7 @@ import { ArrowRight, FileJson, RotateCcw, Waves } from "lucide-react";
 import { useDashboard } from "@/data/dashboard";
 import { stageLabel } from "@/simulation/CampusScene";
 import { GateLab } from "@/simulation/GateLab";
-import { GATE_RISE_MM, MAX_STREET_MM } from "@/simulation/campusSurvey";
+import { GATE_RISE_MM, MAX_STREET_MM, SPOTS } from "@/simulation/campusSurvey";
 import { stationLevels, DEMO_BANK_CM, LEVEL_RANGE, parseLevelCm } from "@/simulation/campusFlood";
 import "./simulation.css";
 import { PageHeading, Panel } from "@/components/Monitoring";
@@ -187,7 +187,8 @@ export default function SimulationPage() {
         <summary>วิธีอ่านผลและข้อจำกัด</summary>
         <p className="body-text">กรอกความลึกน้ำบนถนนพหลโยธินตรงทางเข้า แล้วกดจำลอง ถนน 1.021 ม. ถึงจุดปากประตู 1.269 ม. ต่างกัน 24.8 ซม. ใช้จุดนี้แทนสันหลังเต่า ปรับได้หากทราบความสูงจริง</p>
         <p className="body-text">เมื่อข้ามสัน น้ำลงสู่ถนนด้านใน 0.907 ม. แยกไปทางสระ 0.855 ม. และลาน 8/1 ที่ 0.958 ม. เลื่อนแถบใต้ภาพเพื่อดูแต่ละช่วง เลือกอาคารเพื่อเทียบผิวน้ำข้างอาคารกับพื้นชั้น 1 การสูงกว่าพื้นยังไม่ได้ยืนยันว่ามีน้ำในอาคาร</p>
-        <p className="body-text">ค่าระดับในแบบใช้หน่วยเมตรตามสมมติฐานของแบบจำลอง ยังไม่ยืนยันว่าใช้หมุดเดียวกับสถานีคลอง ระบบประมาณพื้นระหว่างจุดถนนและลานจอดรถบนภาพประกอบ จึงใช้พื้นที่และปริมาตรเพื่อสาธิตเท่านั้น ไม่ใช้พยากรณ์น้ำท่วม</p>
+        <p className="body-text">กดมุมผังเพื่อดูถนนที่อาคารบังอยู่ หรือกดขยายประตูแล้วเลือกขยายสระเพื่อดูทางเลียบสระน้ำพุ รูปทรงและความสูงอาคารเป็นภาพจำลอง เลข 8 และ 12 อ้างอิงผังเดิมของมหาวิทยาลัย</p>
+        <p className="body-text">ระบบประมาณระดับพื้นระหว่างจุดวัด {SPOTS.length} จุดในแปลน โดยอ่านค่าเป็นเมตร ยังไม่ยืนยันว่าใช้หมุดเดียวกับสถานีคลอง พื้นที่และปริมาตรใช้เพื่อสาธิตเท่านั้น ไม่ใช้พยากรณ์น้ำท่วม</p>
       </details>
     </div>
   );
