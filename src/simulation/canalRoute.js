@@ -30,8 +30,8 @@ export function initialInput(sample, linkStage = null) {
 
 const fraction = value => Math.max(0, Math.min(1, value));
 
-// Storyboard timings in milliseconds, not travel times. Only the *difference*
-// above the bank is used for the 1:1 demo, never the absolute MSL elevation.
+// Keep the dashboard's canal reading fixed. Only excess depth above its bank is
+// used for the 1:1 demonstration, never absolute MSL or the river level.
 export function canalRoute(input) {
   const { waterCm, bankCm, roadMm, riseMm, exitRiseMm } = input;
   const direct = roadMm != null;
@@ -40,41 +40,21 @@ export function canalRoute(input) {
   const crestMm = FRONT_GATE.roadMm + riseMm;
   const exitCrestMm = EXIT_GATE.roadMm + exitRiseMm;
   const firstCrest = Math.min(crestMm, exitCrestMm) - FRONT_GATE.roadMm;
-  const spills = targetMm > firstCrest;
-  const canalMs = direct ? 0 : targetMm ? 3900 : 2800;
-  const bankMs = targetMm ? 2100 : canalMs;
-  const roadMs = targetMm ? 4600 : 0;
-  const spreadMs = spills ? 6100 : 0;
-  const duration = canalMs + roadMs + spreadMs;
+
+  // Playback timings only. Finish the road frontage before any gate can spill.
   const frontMm = Math.max(1, Math.min(firstCrest, targetMm * 0.45));
-  // Manual stepping pauses on the first wet millimetre over each crest.
-  // Use the actual configured order, including coincident and unreachable gates.
-  const stops = new Set([0, 1]);
-  if (targetMm) {
-    if (!direct) {
-      stops.add(bankMs / duration);
-      stops.add(canalMs / duration);
-    }
-    const depths = [Math.ceil(frontMm), crestMm - FRONT_GATE.roadMm + 1, exitCrestMm - FRONT_GATE.roadMm + 1];
-    for (const mm of depths) {
-      if (mm <= targetMm) stops.add((canalMs + roadMs * mm / targetMm) / duration);
-    }
-  }
-  const checkpoints = [...stops].sort((a, b) => a - b);
+  const roadMs = targetMm > 0 ? 4600 : 0;
+  const spreadMs = targetMm > firstCrest ? 6100 : 0;
+  const duration = roadMs + spreadMs;
 
   function frame(progress) {
-    const time = fraction(progress) * duration;
-    const startCm = Math.max(LEVEL_RANGE.min * 100, Math.min(waterCm, bankCm) - 15);
-    const level = time >= canalMs ? waterCm : time < bankMs
-      ? startCm + (Math.min(bankCm, waterCm) - startCm) * time / bankMs
-      : bankCm + (waterCm - bankCm) * (time - bankMs) / (canalMs - bankMs);
-    const fill = roadMs ? fraction((time - canalMs) / roadMs) : 0;
-    const streetDepthMm = Math.round(targetMm * fill);
-    // The visible front must have reached both gates before either can overflow.
+    const elapsed = fraction(progress) * duration;
+    const streetDepthMm = roadMs ? Math.round(targetMm * fraction(elapsed / roadMs)) : 0;
     const roadProgress = fraction(streetDepthMm / frontMm);
-    const campusProgress = spills ? fraction((time - canalMs - roadMs) / spreadMs) : 0;
-    return { waterCm: direct ? null : Math.round(level), streetDepthMm, roadProgress, campusProgress };
+    const campusProgress = spreadMs ? fraction((elapsed - roadMs) / spreadMs) : 0;
+    return { streetDepthMm, roadProgress, campusProgress };
   }
+
   return { direct, targetMm, capped: !direct && excessMm > MAX_STREET_MM,
-    crestMm, exitCrestMm, duration, checkpoints, frame };
+    crestMm, exitCrestMm, duration, frame };
 }

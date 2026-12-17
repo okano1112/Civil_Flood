@@ -33,6 +33,19 @@ function RequireAdmin({ children }) {
   return <Navigate to="/admin" replace />;
 }
 
+// The protected workspace mounts the same pages under its own data provider.
+const monitoringPages = (
+  <>
+    <Route index element={<OverviewPage />} />
+    <Route path="water" element={<WaterPage />} />
+    <Route path="river" element={<RiverPage />} />
+    <Route path="map" element={<MapPage />} />
+    <Route path="history" element={<HistoryPage />} />
+    <Route path="rainfall" element={<RainfallPage />} />
+    <Route path="wind" element={<WindPage />} />
+  </>
+);
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <QueryClientProvider client={client}>
@@ -40,14 +53,8 @@ createRoot(document.getElementById("root")).render(
         <Layout>
           <Suspense fallback={<Loading title="กำลังเปิดหน้า" />}>
             <Routes>
-              <Route index element={<OverviewPage />} />
-              <Route path="water" element={<WaterPage />} />
-              <Route path="river" element={<RiverPage />} />
-              <Route path="map" element={<MapPage />} />
-              <Route path="history" element={<HistoryPage />} />
-              <Route path="rainfall" element={<RainfallPage />} />
-              <Route path="wind" element={<WindPage />} />
-              <Route path="simulation" element={<RequireAdmin><SimulationPage /></RequireAdmin>} />
+              {monitoringPages}
+              <Route path="simulation/*" element={<RequireAdmin><SimulationPage pages={monitoringPages} /></RequireAdmin>} />
               <Route path="simulation-test" element={<SimulationTestPage />} />
               <Route path="admin" element={<AdminPage />} />
               <Route path="*" element={<PageHeading title="ไม่พบหน้านี้"><Link className="text-link" to="/">กลับหน้าภาพรวม</Link></PageHeading>} />

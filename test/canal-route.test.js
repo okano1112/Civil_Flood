@@ -58,31 +58,31 @@ test("เปลี่ยนระดับคลองเทียบตลิ�
   assert.equal(canalRoute(shifted).targetMm, 150);
 });
 
-test("ย้อนแถบแล้วได้ภาพเดิม คลองล้นก่อนถนนมีน้ำ ถนนเต็มแนวก่อนล้นประตูทั้งสอง", () => {
-  const route = canalRoute(withStage(source, 40));
+test("เมื่อเปลี่ยนค่าคลอง น้ำท่วมถนนก่อนผ่านประตูโดยไม่เล่นค่าคลองย้อนหลัง", () => {
+  const reading = Object.freeze(withStage(source, 40));
+  const route = canalRoute(reading);
   const phases = new Set();
   let last = route.frame(0);
   for (let step = 0; step <= 1000; step++) {
     const frame = route.frame(step / 1000);
     for (const key of Object.keys(last)) assert.ok(frame[key] >= last[key]);
-    const { waterCm, streetDepthMm, roadProgress, campusProgress } = frame;
-    if (waterCm <= source.bankCm) assert.equal(streetDepthMm, 0);
+    const { streetDepthMm, roadProgress, campusProgress } = frame;
     if (streetDepthMm > 248) assert.equal(roadProgress, 1);
     if (campusProgress > 0) assert.equal(streetDepthMm, 400);
-    phases.add(waterCm < 80 ? "below" : waterCm === 80 ? "bank" : !streetDepthMm ? "spill"
-      : streetDepthMm <= 248 ? "street" : streetDepthMm <= 302 ? "A" : "AB");
+    phases.add(!streetDepthMm ? "dry" : streetDepthMm <= 248 ? "street" : streetDepthMm <= 302 ? "A" : "AB");
     last = frame;
   }
-  assert.deepEqual([...phases], ["below","bank","spill","street","A","AB"]);
+  assert.deepEqual([...phases], ["dry","street","A","AB"]);
   assert.equal(last.campusProgress, 1);
   assert.equal(route.frame(0).streetDepthMm, 0);
   assert.deepEqual(route.frame(1), last);
+  assert.equal(reading.waterCm, 120);
 });
 
 test("ความลึกถนนโดยตรงข้ามคลองได้ รวมถึงเสมอสันและกรณี B ล้นก่อน A", () => {
   for (const [roadMm, a, b] of [[0,false,false],[248,false,false],[249,true,false],[302,true,false],[303,true,true]]) {
     const input = { ...withStage(source, 40), roadMm };
-    assert.equal(canalRoute(input).frame(1).waterCm, null);
+    assert.equal(canalRoute(input).direct, true);
     const flood = finalFrame(input);
     assert.equal(flood.headMm > 0, a);
     assert.equal(flood.exitHeadMm > 0, b);
@@ -95,12 +95,17 @@ test("ความลึกถนนโดยตรงข้ามคลอง�
   assert.equal(canalRoute({ ...custom, riseMm: 0 }).frame(0.4).roadProgress, 1);
 });
 
-test("ปุ่มทีละขั้นหยุดตรงจุดเสมอตลิ่ง ถนนมีน้ำ และมิลลิเมตรแรกที่ล้นแต่ละสัน", () => {
-  const demo = canalRoute(withStage(source, 40));
-  assert.deepEqual(demo.checkpoints.map(demo.frame).map(({ waterCm, streetDepthMm }) => [waterCm, streetDepthMm]),
-    [[65,0],[80,0],[120,0],[120,180],[120,249],[120,303],[120,400]]);
-  for (const [riseMm, exitRiseMm, expected] of [[190,99,[100,101,191]], [100,99,[100,101]], [500,600,[180]]]) {
-    const route = canalRoute({ ...withStage(source, 40), riseMm, exitRiseMm });
-    assert.deepEqual(route.checkpoints.slice(3,-1).map(p => route.frame(p).streetDepthMm), expected);
-  }
+test("ทดสอบถนนโดยตรงแล้วกลับไปผูกกับคลองเดิม รวมกรณีถนนแห้งและน้ำไม่ถึงสัน", () => {
+  const input = { ...withStage(source, 15), roadMm: 0 };
+  const dry = canalRoute(input);
+  assert.equal(dry.targetMm, 0);
+  assert.equal(dry.duration, 0);
+  assert.deepEqual(dry.frame(1), { streetDepthMm: 0, roadProgress: 0, campusProgress: 0 });
+
+  const linked = canalRoute({ ...input, roadMm: null });
+  assert.equal(linked.direct, false);
+  assert.equal(linked.targetMm, 150);
+  assert.ok(linked.duration > 0);
+  assert.ok(linked.frame(0.2).roadProgress > 0 && linked.frame(0.2).roadProgress < 1);
+  assert.deepEqual(linked.frame(1), { streetDepthMm: 150, roadProgress: 1, campusProgress: 0 });
 });

@@ -12,7 +12,7 @@ import { TEST_SCENARIOS } from "./scenarios.js";
 import "./simulation-test.css";
 
 const hostedBuild = import.meta.env.PROD;
-const localBroadcast = !hostedBuild && /^(localhost|127(?:\.\d{1,3}){3}|\[::(?:1|ffff:7f[\da-f]{2}:[\da-f]+)\])$/i.test(window.location.hostname);
+export const localBroadcast = !hostedBuild && /^(localhost|127(?:\.\d{1,3}){3}|\[::(?:1|ffff:7f[\da-f]{2}:[\da-f]+)\])$/i.test(window.location.hostname);
 const productionOrigin = "https://civil-flood.vercel.app";
 const hostedBroadcast = hostedBuild && window.location.origin === productionOrigin;
 const broadcastAdminPath = "/api/simulation-test?action=broadcast-admin";
@@ -64,7 +64,7 @@ async function checkHostedBroadcastAccess() {
   }
 }
 
-function useHostedBroadcastAccess() {
+export function useHostedBroadcastAccess() {
   const request = useRef(null);
   const [access, setAccess] = useState({ checking: hostedBroadcast || localBroadcast, authorized: false, error: "" });
   useEffect(() => {
@@ -276,8 +276,10 @@ function savedFeedback(slot, previewId) {
   }
 }
 
-export function BroadcastConfirmation({ scenario, label, endpoint, previewId, operationId, expires, onAccepted }) {
+export function BroadcastConfirmation({ scenario, label, endpoint, previewId, operationId, expires, onAccepted, sample, proof }) {
   const live = scenario === "live";
+  const debug = scenario === "debug";
+  const single = endpoint === "/api/simulation-test/send-line";
   const [expired, setExpired] = useState(() => Boolean(expires && Date.now() >= expires));
   useEffect(() => {
     if (!expires) return;
@@ -285,7 +287,7 @@ export function BroadcastConfirmation({ scenario, label, endpoint, previewId, op
     return () => window.clearTimeout(timer);
   }, [expires]);
   const destination = endpoint ?? (hostedBroadcast ? "/api/simulation-test?action=broadcast" : "/api/simulation-test/broadcast");
-  const slot = `bimclub:line:${destination}:${scenario}`;
+  const slot = `bimclub:line:${destination}:${scenario}` + (debug ? ":" + previewId : "");
   const [feedback, setFeedback] = useState(() => savedFeedback(slot, previewId));
   const sending = useRef(false);
   const isSending = feedback?.status === "sending";
@@ -312,9 +314,11 @@ export function BroadcastConfirmation({ scenario, label, endpoint, previewId, op
         return;
       }
       const params = new URLSearchParams({ scenario, format: "flex" });
+      if (debug) params.set("sample", sample);
       const response = await fetch(`${destination}${destination.includes("?") ? "&" : "?"}${params}`, {
         method: "POST",
-        headers: { "Idempotency-Key": attempt.key, "X-BimClub-Preview": previewId },
+        headers: { "Idempotency-Key": attempt.key, "X-BimClub-Preview": previewId,
+          ...(debug && { "X-BimClub-Debug": proof }) },
         mode: "same-origin",
         redirect: "error",
         cache: "no-store",
@@ -356,8 +360,9 @@ export function BroadcastConfirmation({ scenario, label, endpoint, previewId, op
       {feedback?.status === "error" && <p role="alert" className="data-notice">{feedback.message}</p>}
       <Dialog.Root>
         <Dialog.Trigger asChild>
-          <Button variant="primary" disabled={!previewId || (live && !operationId) || (expired && !accepted)}>
-            {accepted ? "ดูผลการส่ง Broadcast" : feedback?.status === "error" ? "ตรวจคำขอเดิม" : "ส่งการ์ดนี้ถึงเพื่อนทั้งหมด"}
+          <Button variant={single ? "secondary" : "primary"} disabled={!previewId || (live && !operationId) || (expired && !accepted)}>
+            {accepted ? (single ? "ดูผลการส่งเข้าแชตเดียว" : "ดูผลการส่ง Broadcast")
+              : feedback?.status === "error" ? "ตรวจคำขอเดิม" : single ? "ส่งการ์ดทดสอบเข้าแชตเดียว" : "ส่งการ์ดนี้ถึงเพื่อนทั้งหมด"}
           </Button>
         </Dialog.Trigger>
         <Dialog.Portal>
@@ -367,10 +372,11 @@ export function BroadcastConfirmation({ scenario, label, endpoint, previewId, op
             onEscapeKeyDown={(event) => { if (sending.current) event.preventDefault(); }}
             onInteractOutside={(event) => { if (sending.current) event.preventDefault(); }}
           >
-            <Dialog.Title>{accepted ? "ผลการส่ง LINE" : live ? "ส่งข้อมูลตรวจวัดจริงถึงเพื่อนทั้งหมด" : "ส่งการ์ดทดสอบถึงเพื่อนทั้งหมด"}</Dialog.Title>
+            <Dialog.Title>{accepted ? "ผลการส่ง LINE" : single ? "ส่งการ์ดทดสอบเข้าแชตเดียว"
+              : live ? "ส่งข้อมูลตรวจวัดจริงถึงเพื่อนทั้งหมด" : "ส่งการ์ดทดสอบถึงเพื่อนทั้งหมด"}</Dialog.Title>
             <Dialog.Description>
               {live ? "คลองบางบัว" : "[ทดสอบจำลอง]"} · {label}
-              <br />ผู้รับคือเพื่อนทั้งหมดที่รับข้อความได้จาก LINE OA ที่ตั้งไว้ การส่งใช้โควตาของบัญชี
+              <br />{single ? "ผู้รับคือแชตหรือกลุ่มทดสอบที่ตั้งไว้ในเครื่อง" : "ผู้รับคือเพื่อนทั้งหมดที่รับข้อความได้จาก LINE OA ที่ตั้งไว้"} การส่งใช้โควตาของบัญชี
             </Dialog.Description>
             {isSending && <p role="status">กำลังส่งคำขอไปยัง LINE…</p>}
             {expired && !accepted && !isSending && <p role="alert">ข้อมูลหมดอายุแล้ว ปิดหน้าต่างนี้แล้วโหลดตัวอย่างใหม่</p>}

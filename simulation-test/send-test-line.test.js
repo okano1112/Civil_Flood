@@ -473,3 +473,56 @@ test("single-chat pushes accept a caller retry key and reject malformed keys", a
   assert.equal(f.calls.length, 1);
   assert.equal(f.calls[0].request.headers["X-Line-Retry-Key"], broadcastHeaders["idempotency-key"]);
 });
+
+const debugQuery = "?scenario=debug&format=flex&sample=120,80,-120,,60,90,288,280,182,400";
+test("local debug Flex requires the exact proof for the confirmed push or broadcast", async () => {
+  let clock = 1_785_000_000_000;
+  const { call, calls } = fixture({ env: { ...testEnv, ...broadcastEnv }, now: () => clock });
+  const preview = { path: simulationRoute, query: debugQuery };
+  assert.equal((await call({ ...preview, headers: { origin: "https://example.org" } })).status, 403);
+  assert.equal((await call({ ...preview, query: debugQuery + "&to=other" })).status, 400);
+  const { body: card } = await call(preview);
+  assert.ok(card.deliveryConfigured && card.pushConfigured);
+  const headers = { ...broadcastHeaders, "x-bimclub-preview": card.previewId, "x-bimclub-debug": card.proof };
+  for (const path of [broadcastRoute, route]) {
+    assert.equal((await call({ path, query: debugQuery, headers: broadcastHeaders })).status, 409);
+    assert.equal((await call({ path, query: debugQuery + "0", headers })).status, 409);
+    assert.equal((await call({ path, query: debugQuery.replace("120,80", "140,80"), headers })).status, 409);
+    assert.equal((await call({ path, query: debugQuery, headers: { ...headers, "idempotency-key": "" } })).status, 400);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal((await call({ path: route, query: debugQuery, headers })).status, 200);
+  assert.deepEqual(JSON.parse(calls[0].request.body), { messages: [card.flexMessage], to: testEnv.LINE_TARGET_ID });
+  assert.equal((await call({ path: broadcastRoute, query: debugQuery, headers })).status, 200);
+  assert.deepEqual(JSON.parse(calls[1].request.body), { messages: [card.flexMessage] });
+  clock = card.expires;
+  assert.equal((await call({ path: broadcastRoute, query: debugQuery, headers })).status, 409);
+  assert.equal(calls.length, 2);
+});
+
+test("hosted debug cards require independent legacy authorization on the canonical host", async () => {
+  const local = fixture({ env: broadcastEnv });
+  const hosted = fixture({ env: broadcastEnv, hosted: true });
+  const preview = { path: simulationRoute, query: debugQuery, headers: canonicalHeaders };
+  assert.equal((await hosted.call(preview)).status, 403);
+  const link = await local.call({ path: simulationRoute, query: linkQuery });
+  const token = new URLSearchParams(new URL(link.body.url).hash.slice(1)).get("broadcast-admin");
+  const exchange = await hosted.call({
+    path: simulationRoute, query: adminQuery, headers: { ...canonicalHeaders, "x-bimclub-admin-link": token },
+  });
+  const headers = { ...canonicalHeaders, cookie: exchange.headers["Set-Cookie"].split(";", 1)[0] };
+  const { body: card } = await hosted.call({ ...preview, headers });
+  assert.equal(card.pushConfigured, false);
+  assert.equal(card.deliveryConfigured, true);
+  const query = debugQuery + "&action=broadcast";
+  const confirmed = { ...headers, ...broadcastHeaders, "x-bimclub-preview": card.previewId, "x-bimclub-debug": card.proof };
+  assert.equal((await hosted.call({ ...preview, query, headers: { ...confirmed, cookie: "" } })).status, 403);
+  assert.equal(hosted.calls.length, 0);
+  assert.equal((await hosted.call({ ...preview, query, headers: confirmed })).status, 200);
+  assert.deepEqual(JSON.parse(hosted.calls[0].request.body), { messages: [card.flexMessage] });
+
+  const restricted = fixture({ env: { ...broadcastEnv, ADMIN_REQUIRE_LOGIN: "true" }, hosted: true });
+  assert.equal((await restricted.call({ ...preview, headers })).status, 403);
+  assert.equal((await restricted.call({ ...preview, query, headers: confirmed })).status, 403);
+  assert.equal(restricted.calls.length, 0);
+});

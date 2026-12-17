@@ -7,7 +7,7 @@ import { elevationUnit, formatChartTime, formatDate, formatNumber, isNumber } fr
 
 registerChartModules([LineChart, AriaComponent, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
 
-export default function HistoryChart({ data }) {
+export default function HistoryChart({ data, testLevel }) {
   const container = useRef(null);
   const unit = elevationUnit(data);
   const latest = data.points.findLast(({ waterLevel }) => isNumber(waterLevel));
@@ -37,6 +37,13 @@ export default function HistoryChart({ data }) {
         name, type: "line", data: data.points.map((point) => [point.at, point[field]]),
         showSymbol: false, connectNulls: false,
         lineStyle: { color, width: 1.4, type: "dashed" }, itemStyle: { color },
+      });
+    }
+    if (isNumber(testLevel)) {
+      const color = "#155dc2";
+      series.push({
+        name: "ค่าทดสอบ", type: "line", data: data.points.map(({ at }) => [at, testLevel]),
+        showSymbol: data.points.length === 1, lineStyle: { width: 2, type: "dashed", color }, itemStyle: { color },
       });
     }
     chart.setOption({
@@ -69,7 +76,7 @@ export default function HistoryChart({ data }) {
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(node);
     return () => { observer.disconnect(); chart.dispose(); };
-  }, [data, description, unit]);
+  }, [data, description, unit, testLevel]);
 
   return <div className="history-chart" ref={container} role="img" aria-label={description} />;
 }

@@ -1,8 +1,9 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { Activity, ChartNoAxesCombined, CloudRain, FlaskConical, LayoutGrid, MapPin, Menu, Settings, Waves, Wind } from "lucide-react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Activity, Building2, ChartNoAxesCombined, CloudRain, FlaskConical, LayoutGrid, MapPin, Menu, Send, Settings, SlidersHorizontal, Waves, Wind } from "lucide-react";
+import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
 import { APP_NAME } from "@/config";
 import { useAdminSession } from "@/data/admin";
+import { debugPath } from "@/simulation/DebugContext";
 import { Button } from "./ui/button";
 import { Sheet, SheetClose } from "./ui/sheet";
 
@@ -15,7 +16,7 @@ const liveLinks = [
   { to: "/rainfall", label: "ปริมาณฝน", icon: CloudRain },
   { to: "/wind", label: "แผนที่ลม", icon: Wind },
 ];
-const simulationLink = { to: "/simulation", label: "จำลองน้ำท่วม SPU", icon: FlaskConical };
+const simulationLink = { to: "/simulation", label: "ระบบสาธิตและ Debug", icon: FlaskConical };
 const compactNavigation = "(max-width: 66rem)";
 
 function subscribeToNavigationSize(onChange) {
@@ -31,7 +32,7 @@ function isCompactNavigation() {
 function NavItem({ item, drawer }) {
   const Icon = item.icon;
   const link = (
-    <NavLink to={item.to} end={item.to === "/"} className="nav-link">
+    <NavLink to={item.to} end={item.to === "/" || item.to === "/simulation"} className="nav-link">
       <Icon size={19} aria-hidden="true" /> {item.label}
     </NavLink>
   );
@@ -39,11 +40,21 @@ function NavItem({ item, drawer }) {
 }
 
 function Navigation({ drawer = false, showSimulation }) {
+  const inDebug = !!useMatch("/simulation/*") && showSimulation;
   return (
     <nav className="navigation" aria-label={drawer ? "เมนูด้านข้าง" : "เมนูหลัก"}>
-      <p className="nav-heading">ติดตามสถานการณ์</p>
-      {liveLinks.map((item) => <NavItem key={item.to} item={item} drawer={drawer} />)}
-      {showSimulation && (
+      <p className="nav-heading">{inDebug ? "ทดสอบการแสดงผล" : "ติดตามสถานการณ์"}</p>
+      {liveLinks.map((item) => (
+        <NavItem key={item.to} item={inDebug ? { ...item, to: debugPath(item.to) } : item} drawer={drawer} />
+      ))}
+      {inDebug ? (
+        <>
+          <NavItem item={{ to: "/simulation/campus", label: "ผังน้ำท่วม SPU", icon: Building2 }} drawer={drawer} />
+          <p className="nav-heading nav-heading-secondary">เครื่องมือทดสอบ</p>
+          <NavItem item={{ to: "/simulation/sensors", label: "ค่าเซนเซอร์", icon: SlidersHorizontal }} drawer={drawer} />
+          <NavItem item={{ to: "/simulation/line", label: "LINE API", icon: Send }} drawer={drawer} />
+        </>
+      ) : showSimulation && (
         <>
           <p className="nav-heading nav-heading-secondary">เครื่องมือ</p>
           <NavItem item={simulationLink} drawer={drawer} />
@@ -55,8 +66,9 @@ function Navigation({ drawer = false, showSimulation }) {
 }
 
 function Brand() {
+  const inDebug = useMatch("/simulation/*");
   return (
-    <Link to="/" className="brand">
+    <Link to={inDebug ? "/simulation" : "/"} className="brand">
       <img className="brand-logo" src="/bimclub-logo.png" alt="" width={534} height={378} />
       <span><strong>{APP_NAME}</strong><small>ติดตามระดับน้ำ</small></span>
     </Link>

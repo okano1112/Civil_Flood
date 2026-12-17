@@ -29,14 +29,14 @@ export function RiverPage() {
         <>
           <LiveDataNotice query={query} status={station.dataStatus} />
           <WaterwayScene station={station} rain={rain} now={now} river />
-          {isNumber(station.fetchedAt) && <p className="small-text">รับข้อมูลสำเร็จล่าสุด {formatDate(station.fetchedAt)} · เวลาไทย</p>}
+          {!station.simulated && isNumber(station.fetchedAt) && <p className="small-text">รับข้อมูลสำเร็จล่าสุด {formatDate(station.fetchedAt)} · เวลาไทย</p>}
         </>
       ) : (
         <Panel title="ระดับน้ำล่าสุด">
           <QueryState query={query} emptyTitle="ไม่พบสถานีปากคลองตลาดในข้อมูลแม่น้ำเจ้าพระยา" />
         </Panel>
       )}
-      <Attribution sourceUrl={POPNIX_PAGES.chaoPhraya} agency={station?.agency} extra />
+      <Attribution source={station?.simulated ? "simulation" : undefined} sourceUrl={POPNIX_PAGES.chaoPhraya} agency={station?.agency} extra />
     </div>
   );
 }

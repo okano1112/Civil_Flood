@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { confirmedDebugPreview, debugPreview } from "../../simulation-test/debug-preview.js";
 import { buildAdminPreview } from "./preview.js";
 import { createLineSender, permitsLineDelivery } from "../line.js";
 import { getMonitoringService } from "../monitoring.js";
@@ -118,7 +119,9 @@ export function createAdminApi({
   const flexEnv = { ...env, LINE_PUBLIC_BASE_URL: env.LINE_PUBLIC_BASE_URL?.trim() || auth.origin };
 
   const readWater = getWater ?? (() => getMonitoringService().getWater());
-  const previewFor = (scenario) => buildAdminPreview(scenario, flexEnv, readWater, now);
+  const previewFor = (scenario, params) => scenario === "debug"
+    ? debugPreview(params.get("sample"), flexEnv, now)
+    : buildAdminPreview(scenario, flexEnv, readWater, now);
 
   function unavailableCard(response, scenario) {
     return json(response, scenario === "live" ? 409 : 400, {
@@ -131,9 +134,11 @@ export function createAdminApi({
 
   async function preview(params, response, user) {
     if (!["owner", "operator"].includes(user.role)) return error(response, 403, "บัญชีนี้ไม่มีสิทธิ์เตรียมการ์ด");
-    if (!fitsQuery(params, ["scenario"])) return error(response, 400, "กรุณาเลือกประเภทการ์ด");
     const scenario = params.get("scenario");
-    const card = await previewFor(scenario);
+    if (!fitsQuery(params, scenario === "debug" ? ["scenario", "sample"] : ["scenario"])) {
+      return error(response, 400, "กรุณาเลือกประเภทการ์ด");
+    }
+    const card = await previewFor(scenario, params);
     if (!card) return unavailableCard(response, scenario);
     return json(response, 200, {
       ...card, deliveryConfigured: Boolean(sender && (scenario === "live" ? liveEnabled : testEnabled)),
@@ -226,23 +231,25 @@ export function createAdminApi({
     if (!["owner", "operator"].includes(user.role)) return error(response, 403, "บัญชีนี้ไม่มีสิทธิ์ส่ง Broadcast");
     if (!sender) return error(response, 503, "ระบบยังไม่ได้เปิดการส่ง LINE จริง");
     const id = request.headers["idempotency-key"];
+    const scenario = params.get("scenario");
+    const fields = scenario === "debug" ? ["format", "scenario", "sample"] : ["format", "scenario"];
     const nonempty = request.headers["transfer-encoding"] !== undefined || Number(request.headers["content-length"] ?? 0) !== 0;
     if (typeof id !== "string" || !RETRY_KEY.test(id) || nonempty
-      || !fitsQuery(params, ["format", "scenario"]) || params.get("format") !== "flex") {
+      || !fitsQuery(params, fields) || params.get("format") !== "flex") {
       return error(response, 400, "คำขอส่งการ์ดไม่ถูกต้อง");
     }
-    const scenario = params.get("scenario");
     if (!(scenario === "live" ? liveEnabled : testEnabled)) {
       return json(response, 403, { error: "ยังไม่ได้เปิดส่งการ์ดประเภทนี้", retryable: false });
     }
-    const payload = await previewFor(scenario);
+    const payload = await previewFor(scenario, params);
     if (!payload) return unavailableCard(response, scenario);
-    if (request.headers["x-bimclub-preview"] !== payload.previewId || (payload.operationId && id !== payload.operationId)) {
+    if (request.headers["x-bimclub-preview"] !== payload.previewId || (payload.operationId && id !== payload.operationId)
+      || (scenario === "debug" && !confirmedDebugPreview(payload, env, request.headers, now))) {
       return json(response, 409, { error: "ข้อมูลเปลี่ยนแล้ว กรุณาโหลดตัวอย่างใหม่ก่อนยืนยัน", retryable: false });
     }
     // Leave time for the LINE call and the completion write within the 20-second Function.
     if (now() - startedAt > 6_000) return error(response, 503, "โหลดข้อมูลช้าเกินไป ยังไม่ได้ส่ง กรุณาลองใหม่");
-    const reservation = await store.reserveBroadcast({ id, actor: user, scenario, message: payload.flexMessage });
+    const reservation = await store.reserveBroadcast({ id, actor: user, scenario: payload.logScenario ?? scenario, message: payload.flexMessage });
     if (!reservation.claimed) {
       if (reservation.event.status === "accepted") {
         return json(response, 200, { status: "accepted", requestId: reservation.event.line_request_id });

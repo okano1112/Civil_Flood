@@ -4,6 +4,7 @@ import { MONITORING, MONITORING_POLL_MS } from "../config.js";
 import { distanceKm, isNumber, timestampMs } from "../lib/format.js";
 import { useSceneClock } from "../lib/useSceneClock.js";
 import { getCanalBank } from "../lib/waterProfile.js";
+import { useDebug } from "../simulation/DebugContext.js";
 import { retryAfterMs } from "./http.js";
 
 class MonitoringError extends Error {
@@ -164,7 +165,7 @@ function displayRainfall(stations, now, requestFailed) {
   return rainfall;
 }
 
-function dashboardStatus(water, river, rainfall) {
+export function dashboardStatus(water, river, rainfall) {
   const hasFreshRain = rainfall.some((station) => station.dataStatus === "fresh");
   if (water?.dataStatus === "fresh" && river?.dataStatus === "fresh" && hasFreshRain) return "fresh";
 
@@ -213,9 +214,10 @@ function displayDeadlines(snapshot) {
 }
 
 export function useDashboard() {
-  const query = useQuery(dashboardQueryOptions());
+  const debug = useDebug();
+  const query = useQuery({ ...dashboardQueryOptions(), enabled: !debug });
   const deadlines = useMemo(() => displayDeadlines(query.data), [query.data]);
   const now = useSceneClock(deadlines);
   const snapshot = useMemo(() => displayDashboard(query.data, now, query.isError), [query.data, now, query.isError]);
-  return { query, snapshot, now };
+  return debug?.dashboard ?? { query, snapshot, now };
 }

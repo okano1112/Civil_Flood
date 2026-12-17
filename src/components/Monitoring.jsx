@@ -1,4 +1,5 @@
 import { AlertCircle, Clock3, CloudOff, Database, LoaderCircle, MapPin, Radio } from "lucide-react";
+import { useMonitoringPath } from "@/simulation/DebugContext";
 import { Link } from "react-router-dom";
 import { MONITORING } from "@/config";
 import { BANGKOK_WATER_PAGE, POPNIX_PAGES } from "@/data-sources";
@@ -37,6 +38,7 @@ export function Panel({ title, children, action, className = "" }) {
 }
 
 export function Attribution({ extra, agency, source = "popnix", sourceUrl = POPNIX_PAGES.home }) {
+  if (source === "simulation") return <p className="attribution"><Database size={15} /> ค่าทดสอบในเบราว์เซอร์นี้</p>;
   if (source === "bma") {
     return (
       <p className="attribution">
@@ -128,19 +130,31 @@ export function StationStatus({ station, stale = station.dataStatus === "stale" 
   return <span className={`status-pill status-${tone}`}>{label}</span>;
 }
 
-function FreshnessBadge({ status }) {
+function FreshnessBadge({ status, simulated }) {
+  if (simulated) return <span className="status-pill status-neutral">ค่าทดสอบ</span>;
   return <span className={`status-pill status-${status === "stale" ? "warning" : "neutral"}`}>
     {status === "stale" ? "ข้อมูลเก่า" : "ข้อมูลล่าสุด"}
   </span>;
 }
 
 export function ReadingSource({ station }) {
+  if (station.simulated) return "ค่าทดสอบ";
   if (!station.source) return "ไม่มีข้อมูล";
   return `${station.source === "bma" ? "สำนักการระบายน้ำ กทม." : "POPNIX Flood"}${station.failover ? " · แหล่งสำรอง" : ""}`;
 }
 
 function ReferenceReading({ value, station }) {
   return isNumber(value) ? `${formatNumber(value)} ${elevationUnit(station)}` : "ไม่มีข้อมูล";
+}
+
+function ReadingMetadata({ station }) {
+  return (
+    <>
+      <div><dt><Clock3 size={16} aria-hidden="true" /> {station.simulated ? "ทดสอบเมื่อ" : "ตรวจวัดเมื่อ"} (เวลาไทย)</dt><dd>{formatDate(station.measuredAt)}</dd></div>
+      {!station.simulated && <div><dt>รับข้อมูลสำเร็จล่าสุด</dt><dd>{formatDate(station.lastSuccessfulAt ?? station.fetchedAt)}</dd></div>}
+      <div><dt>แหล่งข้อมูล</dt><dd><ReadingSource station={station} /></dd></div>
+    </>
+  );
 }
 
 export function StationSummary({ station, detailsUrl, children }) {
@@ -152,12 +166,10 @@ export function StationSummary({ station, detailsUrl, children }) {
       </div>
       <div className="status-group">
         <StationStatus station={station} />
-        <FreshnessBadge status={station.dataStatus} />
+        <FreshnessBadge status={station.dataStatus} simulated={station.simulated} />
       </div>
       <dl className="reading-meta">
-        <div><dt><Clock3 size={16} aria-hidden="true" /> ตรวจวัดเมื่อ (เวลาไทย)</dt><dd>{formatDate(station.measuredAt)}</dd></div>
-        <div><dt>รับข้อมูลสำเร็จล่าสุด</dt><dd>{formatDate(station.lastSuccessfulAt ?? station.fetchedAt)}</dd></div>
-        <div><dt>แหล่งข้อมูล</dt><dd><ReadingSource station={station} /></dd></div>
+        <ReadingMetadata station={station} />
         <div><dt>เกณฑ์เตือนภัย</dt><dd><ReferenceReading value={station.warningLevel} station={station} /></dd></div>
         <div><dt>เกณฑ์วิกฤต</dt><dd><ReferenceReading value={station.criticalLevel} station={station} /></dd></div>
       </dl>
@@ -173,13 +185,11 @@ export function StationDetails({ station }) {
     <Panel title="รายละเอียดการตรวจวัด" className="station-details">
       <div className="status-group">
         <StationStatus station={station} />
-        <FreshnessBadge status={station.dataStatus} />
+        <FreshnessBadge status={station.dataStatus} simulated={station.simulated} />
       </div>
       <dl className="reading-meta">
-        <div><dt><Radio size={16} aria-hidden="true" /> การส่งข้อมูล</dt><dd>{station.online === true ? "ส่งข้อมูล" : station.online === false ? "หยุดส่งข้อมูล" : "ไม่ทราบสถานะ"}</dd></div>
-        <div><dt><Clock3 size={16} aria-hidden="true" /> ตรวจวัดเมื่อ (เวลาไทย)</dt><dd>{formatDate(station.measuredAt)}</dd></div>
-        <div><dt>รับข้อมูลสำเร็จล่าสุด</dt><dd>{formatDate(station.lastSuccessfulAt ?? station.fetchedAt)}</dd></div>
-        <div><dt>แหล่งข้อมูล</dt><dd><ReadingSource station={station} /></dd></div>
+        {!station.simulated && <div><dt><Radio size={16} aria-hidden="true" /> การส่งข้อมูล</dt><dd>{station.online === true ? "ส่งข้อมูล" : station.online === false ? "หยุดส่งข้อมูล" : "ไม่ทราบสถานะ"}</dd></div>}
+        <ReadingMetadata station={station} />
         <div><dt>ระดับอ้างอิง</dt><dd>{station.verticalDatum === "MSL" ? "ระดับน้ำทะเลปานกลาง" : station.verticalDatum ?? "ไม่ระบุ"}</dd></div>
         <div><dt>เกณฑ์เตือนภัย</dt><dd><ReferenceReading value={station.warningLevel} station={station} /></dd></div>
         <div><dt>เกณฑ์วิกฤต</dt><dd><ReferenceReading value={station.criticalLevel} station={station} /></dd></div>
@@ -205,9 +215,10 @@ export function StationDetails({ station }) {
 }
 
 export function StationLocation({ station }) {
-  if (station.lat === null || station.lng === null) return <span className="muted">ไม่มีพิกัดสถานี</span>;
+  const path = useMonitoringPath();
+  if (!isNumber(station.lat) || !isNumber(station.lng)) return <span className="muted">ไม่มีพิกัดสถานี</span>;
   return (
-    <Link className="text-link" to="/map">
+    <Link className="text-link" to={path("/map")}>
       <MapPin size={17} aria-hidden="true" /> ดูสถานีบนแผนที่ <span className="muted">{station.lat.toFixed(5)}, {station.lng.toFixed(5)}</span>
     </Link>
   );

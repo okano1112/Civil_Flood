@@ -289,3 +289,46 @@ test("admin test cards require the exact preview and do not accept browser-provi
   assert.equal((await call(action, { method: "POST", headers: { ...headers, "content-length": "100" } })).status, 400);
   assert.equal(calls.length, 0);
 });
+
+test("debug preview requires a sender role and sends only the signed test payload to the audit store and LINE", async () => {
+  let clock = 1_785_000_000_000;
+  const { call, calls } = fixture({ role: "operator", now: () => clock });
+  const query = "&scenario=debug&sample=120,80,-120,,60,90,288,280,182,400";
+  const preview = "preview" + query;
+  const action = "broadcast&format=flex" + query;
+  for (const role of [null, "viewer"]) {
+    const f = fixture({ role });
+    assert.equal((await f.call(preview)).status, role ? 403 : 401);
+    assert.equal((await f.call(action, { method: "POST" })).status, role ? 403 : 401);
+    assert.equal(f.calls.length, 0);
+  }
+  assert.equal((await call(preview + "&sample=0")).status, 400);
+  assert.equal((await call(preview.replace("debug", "live"))).status, 400);
+  const { body: card } = await call(preview);
+  assert.equal(card.deliveryConfigured, true);
+  assert.equal(card.scenario, "debug");
+  assert.match(card.flexMessage.altText, /^\[ทดสอบจำลอง\] BimClub Debug/);
+  assert.equal(card.operationId, undefined);
+  const headers = { "idempotency-key": idempotencyKey, "x-bimclub-preview": card.previewId };
+  assert.equal((await call(action, { method: "POST", headers })).status, 409);
+  headers["x-bimclub-debug"] = card.proof;
+  assert.equal((await call(action.replace("120,80", "121,80"), { method: "POST", headers })).status, 409);
+  assert.equal((await call(action, { method: "POST", headers: { ...headers, origin: "https://example.org" } })).status, 403);
+  clock = card.expires;
+  assert.equal((await call(action, { method: "POST", headers })).status, 409);
+  assert.equal(calls.length, 0);
+
+  const refreshed = (await call(preview)).body;
+  headers["x-bimclub-debug"] = refreshed.proof;
+  assert.equal(refreshed.previewId, card.previewId);
+  assert.equal((await call(action, { method: "POST", headers })).body.status, "accepted");
+  assert.deepEqual(calls.map(([kind]) => kind), ["reserve", "send", "complete"]);
+  assert.equal(calls[0][1].scenario, "overflow");
+  assert.deepEqual(calls[0][1].message, card.flexMessage);
+  assert.deepEqual(calls[1][3], { messages: [card.flexMessage] });
+
+  const liveOnly = fixture({ config: { ...env, LINE_LIVE_BROADCAST_ENABLED: "true", LINE_TEST_BROADCAST_ENABLED: "false" } });
+  assert.equal((await liveOnly.call(preview)).body.deliveryConfigured, false);
+  assert.equal((await liveOnly.call(action, { method: "POST", headers })).status, 403);
+  assert.equal(liveOnly.calls.length, 0);
+});

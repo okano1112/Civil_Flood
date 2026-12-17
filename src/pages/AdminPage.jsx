@@ -221,7 +221,7 @@ function EventTable({ events }) {
                 ) : (
                   <>{scenarios[event.scenario] ?? event.scenario ?? "ส่งการ์ด"}
                     <small>{event.kind === "push" ? "Push" : "Broadcast"}{event.scenario !== "live" && " · ทดสอบจำลอง"}</small>
-                    {event.scenario === "live" && event.summary && <small>{event.summary}</small>}</>
+                    {(event.scenario === "live" || event.summary?.startsWith("[ทดสอบจำลอง] BimClub Debug")) && event.summary && <small>{event.summary}</small>}</>
                 )}
               </td>
               <td><span className={`status-pill status-${tone}`}>{label}</span>{event.error && <small>{event.error}</small>}</td>
@@ -519,8 +519,8 @@ function PresentationLogin() {
   }
 
   return (
-    <Panel className="admin-sign-in" title="จำลองน้ำท่วม SPU">
-      <p>สำหรับผู้พัฒนาและผู้นำเสนอ ใช้งานได้ 2 ชั่วโมง</p>
+    <Panel className="admin-sign-in" title="ระบบสาธิตและ Debug">
+      <p>ทดสอบเว็บไซต์ด้วยค่าจำลองสำหรับผู้พัฒนาและผู้นำเสนอ ใช้งานได้ 2 ชั่วโมง</p>
       <form className="admin-presentation" method="post" onSubmit={submit}>
         <label htmlFor="presentation-pass">รหัสผู้ดูแลหน้าจำลอง</label>
         <input type="password" name="password" id="presentation-pass" autoComplete="current-password" required maxLength={256} disabled={busy} />
@@ -564,8 +564,8 @@ export default function AdminPage() {
       {logoutError && <p className="admin-error" role="alert">{logoutError}</p>}
       {!user && presenter && (
         <Panel className="admin-sign-in" title="ผู้ดูแลหน้าจำลอง">
-          <p>สิทธิ์สำหรับนำเสนอเท่านั้น</p>
-          <Link className="button button-primary" to="/simulation">จำลองน้ำท่วม SPU</Link>
+          <p>ทดสอบค่าของสถานี ดูผังน้ำท่วม และดูตัวอย่าง LINE ได้ สิทธิ์นำเสนออย่างเดียวส่งข้อความจริงไม่ได้</p>
+          <Link className="button button-primary" to="/simulation">ระบบสาธิตและ Debug</Link>
         </Panel>
       )}
       {!user && hasPassword && !presenter && <PresentationLogin />}
@@ -595,7 +595,7 @@ export default function AdminPage() {
                 </Link>
               );
             })}
-            <Link to="/simulation"><FlaskConical size={18} aria-hidden="true" /> จำลองน้ำท่วม SPU</Link>
+            <Link to="/simulation"><FlaskConical size={18} aria-hidden="true" /> ระบบสาธิตและ Debug</Link>
           </nav>
           {activeSection.id === "line" && <LineSection broadcastEnabled={session.data.broadcastEnabled} />}
           {activeSection.id === "events" && <EventsSection />}

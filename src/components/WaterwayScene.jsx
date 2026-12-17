@@ -229,8 +229,8 @@ function RainReading({ rain }) {
 
   return (
     <p className="waterway-rain-reading">
-      ฝนสะสม 5 นาที {formatNumber(rain.mm, 1)} มม. · {rain.name} · ตรวจวัด {formatDate(rain.measuredAt)} น. ·{" "}
-      <a href={BANGKOK_RAIN.pageUrl} target="_blank" rel="noreferrer">สำนักการระบายน้ำ กทม.</a>
+      ฝนสะสม 5 นาที {formatNumber(rain.mm, 1)} มม. · {rain.name} · {rain.simulated ? "กำหนดเมื่อ" : "ตรวจวัด"} {formatDate(rain.measuredAt)} น. ·{" "}
+      {rain.simulated ? "ค่าทดสอบ" : <a href={BANGKOK_RAIN.pageUrl} target="_blank" rel="noreferrer">สำนักการระบายน้ำ กทม.</a>}
     </p>
   );
 }
@@ -251,7 +251,7 @@ export function WaterwayScene({ station, river = false, rain, now }) {
       <div className="waterway-heading">
         <div>
           <h2>{isNumber(station.bank) ? `ระดับน้ำเทียบ${bankLabel}` : "ระดับน้ำตรวจวัด"}</h2>
-          <p className="waterway-date"><Clock3 size={16} aria-hidden="true" /> {isNumber(station.measuredAt) ? `ตรวจวัด ${formatDate(station.measuredAt)} น.` : "ไม่มีเวลาตรวจวัด"}</p>
+          <p className="waterway-date"><Clock3 size={16} aria-hidden="true" /> {isNumber(station.measuredAt) ? `${station.simulated ? "ค่าทดสอบ" : "ตรวจวัด"} ${formatDate(station.measuredAt)} น.` : "ไม่มีเวลาตรวจวัด"}</p>
         </div>
         <div className="waterway-reading">
           {profile ? <p><strong className="waterway-value">{formatNumber(profile.waterLevel)}</strong> {unit}</p> : <p className="waterway-missing">ไม่มีข้อมูลระดับน้ำ</p>}

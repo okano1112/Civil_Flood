@@ -158,7 +158,7 @@ function BankReadout({ comparison, label }) {
   );
 }
 
-function RainReadout({ rain }) {
+function RainReadout({ rain, simulated }) {
   const { kind, station } = rain;
   return (
     <div className="water-weather" data-weather={kind}>
@@ -169,7 +169,7 @@ function RainReadout({ rain }) {
           {station && <strong>{formatNumber(station.hour1, 1)} มม.</strong>}
         </p>
         {station ? (
-          <p>{station.name} · {formatNumber(station.distance, 2)} กม.<br />ตรวจวัด {formatDate(station.measuredAt)}</p>
+          <p>{station.name} · {formatNumber(station.distance, 2)} กม.<br />{simulated ? "ทดสอบ" : "ตรวจวัด"} {formatDate(station.measuredAt)}</p>
         ) : <p>{kind === "loading" ? "กำลังโหลดข้อมูลฝน" : "ไม่มีข้อมูลฝนล่าสุดใกล้จุดวัด"}</p>}
       </div>
     </div>
@@ -182,7 +182,9 @@ export function WaterProfile({ station, sceneRain, rainfall, now }) {
   if (!profile) return <EmptyState title="ไม่มีระดับน้ำสำหรับแสดงภาพ" />;
 
   const stations = rainfall.filter(({ dataStatus }) => dataStatus === "fresh");
-  const hourlyRain = getProfileRain({ data: { value: { stations } } }, station, now);
+  const testGauge = stations.find(item => item.simulated && Number.isFinite(item.hour1));
+  const hourlyRain = getProfileRain({ data: { value: { stations: testGauge ? [testGauge] : stations } } },
+    station, testGauge?.measuredAt ?? now);
   const wet = sceneRain?.isRaining === true;
   const hasWaterFill = isNumber(station.bank) && isNumber(station.bed)
     && station.bank > station.bed && profile.waterLevel > station.bed;
@@ -206,7 +208,7 @@ export function WaterProfile({ station, sceneRain, rainfall, now }) {
         waterMotion={hasWaterFill && !paused}
       />
       <div className="water-profile-readout">
-        <p className="water-readout-label">{stale ? "ระดับน้ำจากข้อมูลเก่า" : "ระดับน้ำตรวจวัดล่าสุด"}</p>
+        <p className="water-readout-label">{station.simulated ? "ระดับน้ำทดสอบ" : stale ? "ระดับน้ำจากข้อมูลเก่า" : "ระดับน้ำตรวจวัดล่าสุด"}</p>
         <div className="reading">
           <strong>{formatNumber(profile.waterLevel)}</strong><span>{unit}</span>
         </div>
@@ -224,10 +226,10 @@ export function WaterProfile({ station, sceneRain, rainfall, now }) {
             ))}
           </dl>
         )}
-        <RainReadout rain={hourlyRain} />
+        <RainReadout rain={hourlyRain} simulated={!!testGauge} />
       </div>
       <figcaption className="water-profile-caption">
-        <span>เส้นสีฟ้าแสดงค่าตรวจวัด · รูปทรงคลองและสภาพแวดล้อมเป็นภาพประกอบ</span>
+        <span>เส้นสีฟ้าแสดง{station.simulated ? "ค่าทดสอบ" : "ค่าตรวจวัด"} · รูปทรงคลองและสภาพแวดล้อมเป็นภาพประกอบ</span>
         {canMove && (
           <Button className="water-motion-control" onClick={() => setPaused(!paused)}>
             {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}

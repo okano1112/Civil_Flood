@@ -1,11 +1,13 @@
-import { useState } from "react";
-import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip } from "react-leaflet";
+import { useEffect, useState } from "react";
+import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { CAMPUS, MONITORING } from "@/config";
 import { OPENSTREETMAP, POPNIX_PAGES } from "@/data-sources";
 import { useOverview, useRiver, useRoads } from "@/data/queries";
 import { formatDate, formatNumber, isNumber } from "@/lib/format";
 import { useSceneClock } from "@/lib/useSceneClock";
+import { useDebug } from "@/simulation/DebugContext";
+import { debugMapLayer } from "@/simulation/debugMap";
 import { Attribution, DataNotice, PageHeading, Panel, QueryState, StationStatus, isStaleReading } from "@/components/Monitoring";
 
 const layers = [
@@ -14,6 +16,35 @@ const layers = [
   { value: "roads", label: "ถนน" },
 ];
 const colors = { water: "#1679bc", river: "#008266", roads: "#bd6419" };
+const sampleColor = "#711015";
+
+function DebugFocus({ sample }) {
+  const map = useMap();
+  const lat = sample?.lat ?? CAMPUS.lat;
+  const lng = sample?.lng ?? CAMPUS.lng;
+  useEffect(() => {
+    map.setView([lat, lng], 15, { animate: false });
+  }, [map, lat, lng]);
+  return null;
+}
+
+function DebugMarker({ sample, layer }) {
+  return (
+    <CircleMarker center={[sample.lat, sample.lng]} radius={10}
+      pathOptions={{ fillColor: sampleColor, color: "#fff", weight: 2, fillOpacity: 1 }}>
+      <Tooltip permanent direction="bottom" offset={[0, 10]}><strong>จำลอง {sample.label}</strong></Tooltip>
+      <Popup>
+        <div className="map-popup">
+          <strong>{sample.name}</strong>
+          <span>ค่าจำลอง {sample.label}</span>
+          {layer === "water" && <StationStatus station={sample} />}
+          {layer === "roads" ? <span>ใช้หมุดมหาวิทยาลัยเป็นจุดอ้างอิง</span>
+            : isNumber(sample.measuredAt) && <span>กำหนดเมื่อ {formatDate(sample.measuredAt)}</span>}
+        </div>
+      </Popup>
+    </CircleMarker>
+  );
+}
 
 function StationMarker({ station, layer, query, now }) {
   const road = layer === "roads";
@@ -51,6 +82,7 @@ function StationMarker({ station, layer, query, now }) {
 
 export default function MapPage() {
   const [layer, setLayer] = useState("water");
+  const debug = useDebug();
   const now = useSceneClock();
   const overview = useOverview(layer === "water");
   const river = useRiver(layer === "river");
@@ -58,7 +90,11 @@ export default function MapPage() {
   let query = overview;
   if (layer === "river") query = river;
   if (layer === "roads") query = roads;
-  const stations = (query.data?.value.stations ?? []).filter(({ lat, lng }) => lat !== null && lng !== null);
+  const points = (query.data?.value.stations ?? []).filter(({ lat, lng }) => lat !== null && lng !== null);
+  const { stations, sample } = debugMapLayer(layer, points, debug);
+  const canalStations = layer === "water" && sample ? [sample, ...stations] : stations;
+  const showSample = isNumber(sample?.lat);
+  const campusDepth = layer === "roads" && showSample;
 
   return (
     <div className="page-stack">
@@ -71,8 +107,11 @@ export default function MapPage() {
           </button>
         ))}
       </fieldset>
-      <Panel title={layers.find(({ value }) => value === layer).label}>
-        <DataNotice query={query} />
+      <Panel title={layers.find(({ value }) => value === layer).label}
+        action={sample && <span className="body-text" role="status">
+          {sample.name} · <strong>จำลอง {sample.label}</strong>{!isNumber(sample.lat) && " · ไม่มีพิกัด"}
+        </span>}>
+        {(!sample || stations.length > 0) && <DataNotice query={query} />}
         <div className="map-layout">
           <MapContainer center={[CAMPUS.lat, CAMPUS.lng]} zoom={15} className="station-map" scrollWheelZoom={false}>
             <TileLayer
@@ -80,24 +119,27 @@ export default function MapPage() {
               maxZoom={19}
               attribution={`&copy; <a href="${OPENSTREETMAP.attributionUrl}">OpenStreetMap</a> contributors`}
             />
-            <CircleMarker center={[CAMPUS.lat, CAMPUS.lng]} radius={8} pathOptions={{ color: "#fff", weight: 2, fillColor: "#ac225f", fillOpacity: 1 }}>
+            {debug && <DebugFocus sample={sample} />}
+            {!campusDepth && <CircleMarker center={[CAMPUS.lat, CAMPUS.lng]} radius={8} pathOptions={{ color: "#fff", weight: 2, fillColor: "#ac225f", fillOpacity: 1 }}>
               <Tooltip>{CAMPUS.name}</Tooltip>
               <Popup>{CAMPUS.name} · จุดอ้างอิง</Popup>
-            </CircleMarker>
+            </CircleMarker>}
             {stations.map((station) => <StationMarker key={station.id ?? station.code} station={station} layer={layer} query={query} now={now} />)}
+            {showSample && <DebugMarker sample={sample} layer={layer} />}
           </MapContainer>
           <div className="map-legend" aria-label="คำอธิบายสัญลักษณ์บนแผนที่">
-            <span><i style={{ "--legend-color": "#ac225f" }} /> มหาวิทยาลัยศรีปทุม</span>
+            {!campusDepth && <span><i style={{ "--legend-color": "#ac225f" }} /> มหาวิทยาลัยศรีปทุม</span>}
+            {showSample && <span><i style={{ "--legend-color": sampleColor }} /> {campusDepth ? "น้ำจำลองบนถนน · อ้างอิงหมุด SPU" : "ค่าจำลอง"}</span>}
             <span><i style={{ "--legend-color": colors[layer] }} /> จุดตรวจวัด</span>
             <a className="text-link" href={OPENSTREETMAP.reportUrl} target="_blank" rel="noreferrer">แจ้งปัญหาแผนที่</a>
           </div>
         </div>
-        {stations.length === 0 && <QueryState query={query} emptyTitle="ไม่มีจุดตรวจวัดที่มีพิกัดในชั้นนี้" />}
-        {layer === "water" && stations.length > 0 && (
+        {stations.length === 0 && !sample && <QueryState query={query} emptyTitle="ไม่มีจุดตรวจวัดที่มีพิกัดในชั้นนี้" />}
+        {layer === "water" && canalStations.length > 0 && (
           <ul className="station-list">
-            {stations.map((station) => (
+            {canalStations.map((station) => (
               <li key={station.id}>
-                <span><strong>{station.name}</strong> · สถานี {station.id}</span>
+                <span><strong>{station.name}</strong> · สถานี {station.id}{station === sample && " · ค่าจำลอง"}</span>
                 <span>{station.lat.toFixed(5)}, {station.lng.toFixed(5)}</span>
               </li>
             ))}

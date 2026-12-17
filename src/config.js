@@ -9,6 +9,7 @@ export const BANG_BUA_ART = {
 };
 export const MONITORING = {
   primaryStationId: 22,
+  primaryStationLocation: { lat: 13.85806, lng: 100.58656 }, // Station 22, docs/data-sources.md
   stationIds: [22],
   canalNames: ["คลองบางบัว"],
   riverStation: { code: "bma:76", river: "แม่น้ำเจ้าพระยา", name: "สถานีปากคลองตลาด" },

@@ -38,7 +38,7 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 ที่ `/admin` ให้ใช้รหัสเฉพาะหน้าจำลองหรือบัญชี Google ที่ได้รับสิทธิ์ แล้วเปิดลิงก์ในเบราว์เซอร์เดียวกัน เซิร์ฟเวอร์ตรวจคุกกี้และสิทธิ์ปัจจุบันทุกครั้ง
 
 - `GET /api/simulation?action=session` ตรวจเฉพาะการตั้งค่าและสถานะสิทธิ์นำเสนอ `POST /api/simulation?action=login` รับ JSON ที่มี `password` เพียงฟิลด์เดียว และ `POST /api/simulation?action=logout` ออกจากระบบ ทั้งสองคำขอ POST ต้องมาจาก origin ของเว็บไซต์
-- `/api/simulation?view=page&stage=15&sensor=20` ตอบ `302` ไปยัง `/simulation?stage=15&sensor=20` เพื่อเปิด [หน้าจำลองน้ำท่วม SPU](CAMPUS_FLOOD.md)
+- `/api/simulation?view=page&stage=15&sensor=20` ตอบ `302` ไปยัง `/simulation?stage=15&sensor=20` หลังยืนยันสิทธิ์ เว็บเปิด [ผังน้ำท่วม SPU](CAMPUS_FLOOD.md) ที่ `/simulation/campus?stage=15&sensor=20` เพื่อรองรับลิงก์เดิม
 - `/api/simulation?stage=15&sensor=20` คืนผลเปรียบเทียบระดับน้ำกับขอบคลองในรูป JSON มี `overflow: true`, `overflowCm: 15` และ `simulation: true` โดยส่งค่า `sensor` ที่ระบุกลับใน `sensorCm` แยกจากการคำนวณน้ำล้น
 - หากละพารามิเตอร์ API ใช้ `stage=-15` เทียบขอบสมมติ 0 ซม. และ `sensor=0`
 - หากไม่มีเซสชันที่ใช้ได้ คำขอ JSON ตอบ `401` ส่วน `view=page` ตอบ `302` ไปที่ `/admin` หากยังตั้งค่าระบบผู้ดูแลไม่ครบหรือตรวจสอบสิทธิ์ไม่ได้ API ตอบ `503`

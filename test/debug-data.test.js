@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { CAMPUS } from "../src/config.js";
+import { debugSnapshot, parseReading, riverReference, roadResult, siteRain } from "../src/simulation/debugData.js";
+import { canalSample, initialInput, withStage } from "../src/simulation/canalRoute.js";
+import { buildDebugCard, encodeDebugSample } from "../simulation-test/debug-card.js";
+
+const fresh = { dataStatus: "fresh", online: true, measuredAt: 100, unit: "m", verticalDatum: "MSL" };
+const water = Object.freeze({ ...fresh, waterLevel: 0.16, bank: 0.8, criticalLevel: 0.8, warningLevel: 0.6, trend: "up" });
+const river = Object.freeze({ ...fresh, waterLevel: 0.55, bank: 2.8 });
+const gauge = Object.freeze({ ...CAMPUS, ...fresh, hour1: 1.2, hour3: 4.5, hour24: 9 });
+const live = Object.freeze({ water, river, rainfall: Object.freeze([gauge]), lastRainUpdate: 110 });
+const initial = initialInput(canalSample(water));
+const project = (input, samples = {}) => debugSnapshot(live, input, samples, 200);
+
+test("applying canal readings updates the test view, both gates and the LINE card without mutating the public dashboard", () => {
+  const input = withStage(initial, 40);
+  const view = project(input, { water: { at: 250, reference: water }, river: { value: 3.05, bank: 2.8, at: 300 } });
+  assert.equal(view.water.waterStatus, "critical");
+  assert.equal(view.water.trend, undefined);
+  assert.equal(view.water.measuredAt, 250);
+  assert.equal(view.river.waterLevel, 3.05);
+  const { depth, gates } = roadResult(input);
+  assert.deepEqual(gates, ["A", "B"]);
+  const sample = encodeDebugSample({ ...view, streetDepthMm: depth, rain: siteRain(view)?.hour1 });
+  const card = buildDebugCard(sample, "https://example.org");
+  for (const text of ["[ทดสอบจำลอง]", "คลองบางบัว 1.20", "40.0 ซม.", "เจ้าพระยา 3.05", "1.2 มม."]) {
+    assert.ok(card.message.includes(text), text);
+  }
+  assert.equal(project(initial).water, water);
+  assert.equal(project(initial).river, river);
+  assert.equal(project(initial).rainfall, live.rainfall);
+});
+
+test("river and rainfall readings do not drive SPU flooding, even above the river bank", () => {
+  const view = project(initial, { river: { value: 4, bank: 2.8, at: 300 }, rainfall: { values: { hour1: 25 }, at: 310 } });
+  assert.equal(view.water, water);
+  assert.equal(view.river.simulated, true);
+  assert.equal(siteRain(view).hour1, 25);
+  assert.equal(roadResult(initial).depth, 0);
+  assert.deepEqual(roadResult(withStage(initial, 15)).gates, []);
+  assert.deepEqual(roadResult(withStage(initial, 25)).gates, ["A"]);
+  assert.equal(roadResult({ ...initial, roadMm: 300 }).direct, true);
+});
+
+test("rainfall overrides preserve zero and allow unedited time windows to follow the nearest fresh gauge", () => {
+  const view = project(initial, { rainfall: { values: { hour3: 0 }, at: 310 } });
+  assert.equal(siteRain(view, "hour3").hour3, 0);
+  assert.equal(siteRain(view, "hour1").hour1, 1.2);
+  assert.equal(siteRain(view, "hour24").hour24, 9);
+  assert.equal(view.lastRainUpdate, live.lastRainUpdate);
+  assert.equal(siteRain({ rainfall: [{ ...gauge, online: false }, { ...gauge, dataStatus: "stale" }] }), undefined);
+});
+
+test("offline inputs remain visibly synthetic and do not invent a station threshold", () => {
+  const input = initialInput(canalSample({ ...water, dataStatus: "stale" }));
+  assert.equal(input.source, "example");
+  const view = debugSnapshot(null, input, {}, 200);
+  assert.equal(view.water.simulated, true);
+  assert.equal(view.water.waterStatus, "unknown");
+  assert.ok(Number.isFinite(view.water.lat) && Number.isFinite(view.water.lng));
+  assert.equal(view.river, undefined);
+  assert.equal(riverReference(view.river), 2.8);
+  assert.equal(project(input, { water: { at: 300, reference: undefined } }).water.warningLevel, undefined);
+});
+
+test("reading editor distinguishes invalid text and out-of-range levels from zero", () => {
+  for (const text of ["", " ", "3.01", "-2.01", "1.201", "1e2", "NaN"]) assert.equal(parseReading("water", text), null);
+  assert.equal(parseReading("river", "-1.05"), -1.05);
+  assert.equal(parseReading("water", "0"), 0);
+  assert.equal(parseReading("canalRain", "-1"), null);
+  assert.equal(parseReading("hour1", "1.23"), null);
+  assert.equal(parseReading("hour3", "0.0"), 0);
+});

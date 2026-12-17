@@ -6,6 +6,7 @@ import { createMonitoringApi } from "../server/monitoring-api.js";
 import { createMonitoringService } from "../server/monitoring.js";
 import { scenarioAt } from "../src/simulation/model.js";
 import { BROADCAST_ADMIN_HOST, BROADCAST_ADMIN_ORIGIN, createBroadcastAdmin } from "./broadcast-admin.js";
+import { confirmedDebugPreview, debugPreview } from "./debug-preview.js";
 import { createMockLine } from "./mock-line.js";
 import { TEST_SCENARIOS, TEST_SEQUENCE } from "./scenarios.js";
 
@@ -144,6 +145,9 @@ function hasSameOrigin(request) {
 }
 
 function readFormat(params) {
+  if (params.get("scenario") === "debug") {
+    return params.size === 3 && params.get("format") === "flex" && params.has("sample") ? "flex" : null;
+  }
   if (params.size === 1 && params.has("scenario")) return "text";
   if (params.size === 2 && params.has("scenario") && params.get("format") === "flex") return "flex";
   return null;
@@ -224,15 +228,25 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
     : null;
   let sendingTestLine = false;
 
-  async function sendTestScenario(response, { scenario, format, sender, retryKey, previewId }) {
+  async function sendTestScenario(response, { scenario, format, sender, retryKey, headers, sample }) {
     if (sendingTestLine) return send(response, 409, { error: "กำลังส่ง LINE ทดสอบ กรุณารอผลของข้อความที่ส่งอยู่" });
     sendingTestLine = true;
     try {
+      if (scenario === "debug") {
+        const card = debugPreview(sample, flexEnv, now);
+        if (!confirmedDebugPreview(card, flexEnv, headers, now)) {
+          return send(response, 409, { error: "ตัวอย่างเปลี่ยนหรือหมดอายุ กรุณาโหลดตัวอย่างใหม่", retryable: false });
+        }
+        const { message, flexMessage } = card;
+        const result = await sender(flexMessage, retryKey);
+        return respondToLine(result, { format, message, flexMessage }, response);
+      }
       const selected = TEST_SCENARIOS.find(({ id }) => id === scenario);
       const [step] = await runSingleScenario(selected);
       const message = simulationMessage(step);
       if (format === "flex") {
         const flexMessage = simulationFlex(step, message, flexEnv);
+        const previewId = headers["x-bimclub-preview"];
         if (previewId !== undefined && linePreviewId(flexMessage) !== previewId) {
           return send(response, 409, { error: "การ์ดมีการเปลี่ยนแปลง กรุณาเปิดตัวอย่างใหม่", retryable: false });
         }
@@ -258,7 +272,7 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
     }
     const scenario = params.get("scenario");
     const format = readFormat(params);
-    if (format !== "flex" || !FLEX_SCENARIOS.includes(scenario)) {
+    if (format !== "flex" || (scenario !== "debug" && !FLEX_SCENARIOS.includes(scenario))) {
       return send(response, 400, { error: "เลือกการ์ด Flex จากกรณีเฝ้าระวัง วิกฤต หรือรายงานประจำวัน" });
     }
     if (!broadcastLine) {
@@ -268,7 +282,7 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
       return send(response, 503, { error });
     }
     return sendTestScenario(response, {
-      scenario, format, sender: broadcastLine, retryKey, previewId: request.headers["x-bimclub-preview"],
+      scenario, format, sender: broadcastLine, retryKey, headers: request.headers, sample: params.get("sample"),
     });
   }
 
@@ -335,7 +349,10 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
 
     const scenario = url.searchParams.get("scenario");
     const format = readFormat(url.searchParams);
-    if (!format || !FLEX_SCENARIOS.includes(scenario)) {
+    if (scenario === "debug" && (hosted || adminOnly || !hasSameOrigin(request))) {
+      return send(response, 403, { error: "การ์ด Debug สำหรับแชตเดียวส่งได้จากเครื่องทดสอบเท่านั้น" });
+    }
+    if (!format || (scenario !== "debug" && !FLEX_SCENARIOS.includes(scenario))) {
       return send(response, 400, { error: "เลือก scenario=warning, overflow หรือ daily และเพิ่ม format=flex หากต้องการการ์ด" });
     }
     if (env.VERCEL_ENV && env.VERCEL_ENV !== "production") return send(response, 403, { error: "ปิดการส่ง LINE บน Vercel Preview" });
@@ -345,11 +362,12 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
     if (!sendLine) {
       return send(response, 503, { error: "ตั้ง LINE_CHANNEL_ACCESS_TOKEN และผู้รับ LINE_TEST_TARGET_ID หรือ LINE_TARGET_ID ให้ถูกต้องบนเซิร์ฟเวอร์" });
     }
-    const retryKey = request.headers["idempotency-key"] ?? randomUUID();
+    const retryKey = request.headers["idempotency-key"] ?? (scenario === "debug" ? null : randomUUID());
     if (typeof retryKey !== "string" || !RETRY_KEY.test(retryKey)) {
       return send(response, 400, { error: "Idempotency-Key must be a UUID" });
     }
-    return sendTestScenario(response, { scenario, format, sender: sendLine, retryKey });
+    return sendTestScenario(response, { scenario, format, sender: sendLine, retryKey,
+      headers: request.headers, sample: url.searchParams.get("sample") });
   }
 
   return async function simulationTestApi(request, response, next) {
@@ -390,6 +408,18 @@ export function createSimulationTestApi({ env = {}, requestLine, hosted = false,
     const scenario = url.searchParams.get("scenario");
     const selected = TEST_SCENARIOS.find(({ id }) => id === scenario);
     const format = readFormat(url.searchParams);
+    if (scenario === "debug" && format === "flex") {
+      // A demonstration password grants no LINE privileges. For local development
+      // and legacy deployments apply the same checks as their send endpoints.
+      const authorized = hosted
+        ? isCanonicalHostedRequest(request) && request.headers.origin === BROADCAST_ADMIN_ORIGIN
+          && broadcastAdmin?.isAuthorized(request.headers.cookie)
+        : isLocalRequest(request) && hasSameOrigin(request);
+      if (adminOnly || !authorized) return send(response, 403, { error: "ไม่มีสิทธิ์เตรียมส่งการ์ด Debug" });
+      const card = debugPreview(url.searchParams.get("sample"), flexEnv, now);
+      if (!card) return send(response, 400, { error: "ข้อมูลทดสอบไม่ถูกต้อง" });
+      return send(response, 200, { ...card, deliveryConfigured: Boolean(broadcastLine), pushConfigured: !hosted && Boolean(sendLine) });
+    }
     if (!format || (!selected && scenario !== "all") || (format === "flex" && !FLEX_SCENARIOS.includes(scenario))) {
       return send(response, 400, { error: "Unknown simulation scenario" });
     }

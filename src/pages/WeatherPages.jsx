@@ -9,6 +9,7 @@ export function RainfallPage() {
   const { query, snapshot } = useDashboard();
   const stations = nearbyRainfall(snapshot?.rainfall, CAMPUS);
   const available = stations.filter(({ dataStatus }) => dataStatus !== "unavailable");
+  const observations = available.filter(station => !station.simulated);
   const freshness = available.some(({ dataStatus }) => dataStatus === "fresh")
     ? (stations.every(({ dataStatus }) => dataStatus === "fresh") ? "fresh" : "partial")
     : "stale";
@@ -19,7 +20,7 @@ export function RainfallPage() {
         {available.length > 0 && <LiveDataNotice query={query} status={freshness} />}
         {available.length === 0 ? <QueryState query={query} emptyTitle="ไม่มีข้อมูลฝนล่าสุดจากสถานีในบริเวณนี้" /> : (
           <>
-            <p className="panel-note">เวลาตรวจวัดล่าสุด {formatDate(Math.max(...available.map(({ measuredAt }) => measuredAt)))} · เวลาไทย</p>
+            {observations.length > 0 && <p className="panel-note">เวลาตรวจวัดล่าสุด {formatDate(Math.max(...observations.map(({ measuredAt }) => measuredAt)))} · เวลาไทย</p>}
             {isNumber(snapshot.lastRainUpdate) && <p className="panel-note">รับข้อมูลสำเร็จล่าสุด {formatDate(snapshot.lastRainUpdate)} · เวลาไทย</p>}
             <div className="table-scroll" tabIndex={0} aria-label="ตารางปริมาณฝน เลื่อนแนวนอนเพื่อดูคอลัมน์เพิ่มเติม">
               <table className="data-table">
@@ -36,7 +37,7 @@ export function RainfallPage() {
                         <td key={index}>{isNumber(value) ? formatNumber(value, 1) : "ไม่มีข้อมูล"}</td>
                       ))}
                       <td>
-                        {formatDate(station.measuredAt)}
+                        {station.simulated && <small>ทดสอบเมื่อ</small>}{formatDate(station.measuredAt)}
                         {station.dataStatus === "stale" && <small className="old-text">ข้อมูลเก่า</small>}
                         {station.dataStatus === "unavailable" && <small>ยังไม่มีข้อมูลฝนล่าสุด</small>}
                         {station.online === false && <small>สถานีหยุดส่งข้อมูล</small>}
