@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Map, ZoomIn, ZoomOut } from "lucide-react";
 import { formatDate } from "@/lib/format";
-import { drawGround, drawStructures } from "./campusLandscape";
-import { BUILDINGS, FRAME, camera } from "./campusView";
+import { drawGround, drawStructures, ROAD_MEDIAN_Y } from "./campusLandscape";
+import { PERIMETER } from "./campusPlan";
+import { BUILDINGS, C, FRAME, S, camera } from "./campusView";
 import { CAMPUS, CAMPUS_POINTS, stationLevels } from "./campusFlood";
-import { EXIT_GATE, FLOORS_MM, FRONT_GATE, PARKING_TURN, POND_TURN } from "./campusSurvey";
+import { EXIT_GATE, FLOORS_MM, FRONT_GATE, GATE_RISE_MM, PARKING_TURN, POND_TURN } from "./campusSurvey";
 import "./campus-scene.css";
 
 function WaterLayer({ flood, progress, view }) {
@@ -71,13 +72,55 @@ const BUILDING_TWO = CAMPUS_POINTS.find((p) => p.id === 2);
 const position = ([x,y]) => ({left: x/FRAME.width*100+"%",top: y/FRAME.height*100+"%"});
 const visible = ([x,y]) => x>45 && x<FRAME.width-45 && y>45 && y<FRAME.height-45;
 
+// Undo the rotation used to draw the street. The pool stays outside the
+// surveyed perimeter and stops at the median. Only the gate flows cross it.
+const curb = Math.ceil(Math.max(...PERIMETER.map(([x,y]) => y*C-x*S)));
+const frontage = PERIMETER.map(([x,y]) => x*C+y*S);
+const approach = Math.min(...frontage) - 200;
+const departure = Math.max(...frontage) + 300;
+// A rounded leading edge and a shallow, uneven fringe in a 68-unit strip.
+const poolEdge = "M-26 0 C12 5 6 24 -34 30 S-83 58 -160 60" +
+  " c-50 3 -55 -10 -118 0 s-71 -9 -112 0 q-32 10 -70 0".repeat(10);
+
+function RoadPool({ view, depthMm, progress = 1 }) {
+  const id = useId();
+  const [x,y] = view.point([0,0]);
+  const front = approach + (departure - approach) * progress;
+  // Illustrative lane coverage, not an estimate of the street crossfall.
+  const spread = Math.min(1, Math.sqrt(depthMm / GATE_RISE_MM));
+  const width = 12 + (ROAD_MEDIAN_Y - curb - 12) * spread;
+  const shade = Math.min(1, depthMm / 500);
+  return (
+    <g className="campus-road-pool" transform={`translate(${x} ${y}) scale(${view.zoom} ${view.zoom * view.tilt}) translate(${front} ${curb}) scale(1 ${width / 68})`}>
+      <defs>
+        <linearGradient id={id} x2="0" y2="1">
+          <stop stopColor="#75f0ff" />
+          <stop offset=".19" stopColor={`hsl(${188 + shade*19} 93% ${51 - shade*9}%)`} />
+          <stop offset=".7" stopColor={`hsl(${194 + shade*23} 95% ${44 - shade*11}%)`} />
+          <stop offset="1" stopColor="#55e7fa" />
+        </linearGradient>
+        <clipPath id={`${id}-bank`}><path d={poolEdge + " V0Z"} /></clipPath>
+      </defs>
+      <g clipPath={`url(#${id}-bank)`}>
+        <rect x="-3200" width="3200" height="68" fill={`url(#${id})`} opacity={.62 + .24*shade} />
+        <g className="campus-current" stroke="#e2ffff" strokeLinecap="round" opacity={.62 - .2*shade}>
+          <path d="M-3200 12H0" strokeWidth="3.5" strokeDasharray="34 13 5 41 20 67" />
+          <path d="M-3200 30H0" strokeWidth="2.5" strokeDasharray="12 69 25 12 6 56" />
+          <path d="M-3200 47H0" strokeWidth="3" strokeDasharray="5 21 21 54 35 44" />
+        </g>
+        <path d={poolEdge} fill="none" stroke="#d9ffff" strokeWidth="6" />
+      </g>
+    </g>
+  );
+}
+
 function GateFlow({ view, flood, gates }) {
   if (!flood?.streetDepthMm) return null;
   const path = (points) => "M" + points.map(p => view.point(p).join(",")).join(" L");
   const flowing = gates.filter(gate => gate.active);
   return (
     <svg viewBox="0 0 2000 1140" aria-hidden="true">
-      <path d={path([[-200,275],[2300,1594]])} stroke="#029ed8" opacity=".66" strokeWidth={45*view.zoom} />
+      <RoadPool view={view} depthMm={flood.streetDepthMm} progress={flood.roadProgress} />
       {flowing.map(({ code, point, site }) => (
         <g className="campus-surge" data-gate={code} key={code} fill="none" strokeLinecap="round">
           {/* Both driveways face the same street. B has a narrower opening. */}
@@ -126,7 +169,7 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
   };
 
   return (
-    <div className="campus-viewport" data-focused={Boolean(focus)}
+    <div className="campus-viewport" data-focused={Boolean(focus)} data-simulation={Boolean(flood)}
       role="group" aria-label="ผัง ม.ศรีปทุม บางเขน ด้านถนนพหลโยธิน ประตู A ทางเข้าใกล้อาคาร 2 และประตู B ทางออกอีกฝั่งของสระ">
       <div className="campus-tools">
         <button type="button" onClick={() => {
@@ -178,15 +221,12 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
           <span className="campus-spot pond" style={position(view.point(POND_TURN))}>เลียบสระ <span>{level(POND_TURN[2])} ม.</span></span>
           <span className="campus-spot exit" style={position(view.point(EXIT_GATE.inside))}>ถนนด้านใน B <span>{level(EXIT_GATE.insideMm)} ม.</span></span>
         </>}
-        {(!focus || zoomed) && <>
-          {gates.map(({ code, name, point, active, crest }) => (
-            <span key={code} className="campus-inlet" style={position(point)} data-gate={code} data-active={active}>
-              <b>{code}<span> {name}</span></b>
-              {zoomed && flood && <span>{level(crest)} ม.</span>}
-            </span>
-          ))}
-          <span className="campus-road">ถนนพหลโยธิน</span>
-        </>}
+        {(!focus || zoomed) && gates.map(({ code, name, point, active, crest }) => (
+          <span key={code} className="campus-inlet" style={position(point)} data-gate={code} data-active={active}>
+            <b>{code}<span> {name}</span></b>
+            {zoomed && flood && <span>{level(crest)} ม.</span>}
+          </span>
+        ))}
         {!focus && <span className="campus-bts">BTS บางบัว</span>}
         {CAMPUS_POINTS.map(place => (!focus || (focus !== "pond" && place === selected)) && visible(marker(place)) && (
           <button className="campus-marker" key={place.id} type="button" style={position(marker(place))}
@@ -196,6 +236,12 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
           </button>
         ))}
       </div>
+      {(!focus || zoomed) && (
+        <span className="campus-road">
+          ถนนพหลโยธิน
+          {flood && <b>{flood.streetDepthMm > 0 ? `น้ำลึก ${(flood.streetDepthMm / 10).toFixed(1)} ซม.` : "ถนนแห้ง"}</b>}
+        </span>
+      )}
     </div>
   );
 }
@@ -223,9 +269,12 @@ function BuildingReading({ flood, selected }) {
   );
 }
 
-export function CampusScene({ flood, paused, progress, children }) {
+export function CampusScene({ flood, paused, progress, children, suggestedFocus = null }) {
   const [selected, setSelected] = useState(BUILDING_TWO);
-  const [focus,setFocus] = useState(null);
+  // Once a viewer changes the camera (including selecting the overview),
+  // keep their choice until the next explicit demonstration.
+  const [manualFocus, setFocus] = useState();
+  const focus = manualFocus === undefined ? suggestedFocus : manualFocus;
   return (
     <div className="campus-scene">
       <CampusMap flood={flood} paused={paused} progress={progress} selected={selected} onSelect={setSelected}

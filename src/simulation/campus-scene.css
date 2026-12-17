@@ -11,9 +11,15 @@
 .campus-map canvas, .campus-map > svg {
   position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transform-origin: 0 0;
 }
-.campus-route { animation: campus-flow 1s linear infinite; }
-.campus-map[data-paused="true"] .campus-route { animation-play-state: paused; }
+@media (prefers-reduced-motion: no-preference) {
+  .campus-route { animation: campus-flow 1s linear infinite; }
+  .campus-current path { animation: campus-current 3.2s linear infinite; }
+  .campus-current path:nth-child(2) { animation-duration: 2.3s; }
+  .campus-current path:nth-child(3) { animation-duration: 4.1s; }
+}
+.campus-map[data-paused="true"] :is(.campus-route, .campus-current path) { animation-play-state: paused; }
 @keyframes campus-flow { to { stroke-dashoffset: -56; } }
+@keyframes campus-current { to { stroke-dashoffset: -180; } }
 .campus-signature { position: absolute; display: flex; align-items: center; gap: .9rem; top: 5.5%; left: 3.2%; }
 .campus-signature img { width: clamp(46px,10cqw,110px); }
 .campus-signature span { font-size: clamp(.95rem,2.4cqw,1.5rem); color: #294659; font-weight: 730; }
@@ -38,7 +44,9 @@
 .campus-map[data-zoom=true] .campus-inlet { --lead: 3.7cqw; transform: translate(calc(-100% - var(--lead)), -32%); }
 .campus-map[data-zoom=true] .campus-inlet::after { left: 100%; right: auto; }
 .campus-road { left: 45%; bottom: 1%; transform: translateX(-50%); }
+.campus-road b { color: #96f6ff; font-variant-numeric: tabular-nums; }
 .campus-bts { left: 1.5%; bottom: 5.7%; }
+.campus-viewport[data-simulation=true] .campus-bts { bottom: 12.5%; }
 .campus-pond-title { left: 2%; bottom: 3%; }
 .campus-marker { position: absolute; width: 44px; height: 44px; transform: translate(-50%,-50%); display: grid; place-items: center; border-radius: 100%; }
 .campus-marker span {
@@ -90,6 +98,11 @@
   .campus-map > svg circle { r: 21px; stroke-width: 8px; }
   .campus-inlet, .campus-road, .campus-spot, .campus-bts, .campus-pond-title { font-size: .79rem; padding: .12rem .28rem; line-height: 1.26; }
   .campus-road { left: 44%; }
+  .campus-viewport[data-simulation=true] .campus-road {
+    position: static; transform: none; justify-content: space-between; margin-top: .38rem;
+    padding: .38rem .55rem; background: #e7f5fc; color: #15384b; box-shadow: none; font-size: .875rem;
+  }
+  .campus-road b { color: #035a79; }
   .campus-spot, .campus-inlet { flex-direction: column; gap: 0; }
   .campus-spot span::before, .campus-inlet > span::before { content: none; }
 }

@@ -14,7 +14,7 @@ function loadCases() {
   }
 }
 
-export function SavedCasesPanel({ stage, sensor, onRestore }) {
+export function SavedCasesPanel({ stage, sensor, canSave, onRestore }) {
   const [saved, setSaved] = useState(loadCases);
   const [name, setName] = useState("");
   const { cases, message, error } = saved;
@@ -38,7 +38,7 @@ export function SavedCasesPanel({ stage, sensor, onRestore }) {
 
   function save(event) {
     event.preventDefault();
-    if (atLimit) return;
+    if (atLimit || !canSave) return;
     let item;
     try {
       item = createSavedCase({ name, stageCm: stage, sensorCm: sensor });
@@ -81,9 +81,9 @@ export function SavedCasesPanel({ stage, sensor, onRestore }) {
             onChange={(event) => setName(event.target.value)}
             autoComplete="off"
             maxLength={SAVED_CASE_NAME_LIMIT}
-            disabled={atLimit}
+            disabled={atLimit || !canSave}
           />
-          <Button type="submit" variant="primary" disabled={atLimit}>บันทึกค่าปัจจุบัน</Button>
+          <Button type="submit" variant="primary" disabled={atLimit || !canSave}>บันทึกค่าปัจจุบัน</Button>
         </div>
       </form>
       {atLimit && <p className="small-text">บันทึกครบ {SAVED_CASE_LIMIT} กรณีแล้ว ลบกรณีเดิมเพื่อเพิ่มกรณีใหม่</p>}

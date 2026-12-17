@@ -1,49 +1,17 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, FileJson, RotateCcw, Waves } from "lucide-react";
+import { ArrowRight, FileJson, RotateCcw } from "lucide-react";
 import { useDashboard } from "@/data/dashboard";
-import { stageLabel } from "@/simulation/CampusScene";
 import { GateLab } from "@/simulation/GateLab";
-import { EXIT_RISE_MM, GATE_RISE_MM, MAX_STREET_MM, SPOTS } from "@/simulation/campusSurvey";
-import { stationLevels, DEMO_BANK_CM, LEVEL_RANGE, parseLevelCm } from "@/simulation/campusFlood";
+import { SPOTS } from "@/simulation/campusSurvey";
+import { canalSample, initialInput, withStage } from "@/simulation/canalRoute";
 import "./simulation.css";
 import { PageHeading, Panel } from "@/components/Monitoring";
 import { Button } from "@/components/ui/button";
 import {
-  BANK_CM, SENSOR_RANGE, SIMULATION_API_PATH, STAGE_PRESETS, STAGE_RANGE,
-  parseSimulationCm, scenarioAt, simulationStartStage,
+  SENSOR_RANGE, SIMULATION_API_PATH, STAGE_RANGE, parseSimulationCm, simulationStartStage,
 } from "@/simulation/model";
-import { CanalSection } from "@/components/CanalSection";
 import { SavedCasesPanel } from "@/simulation/SavedCasesPanel";
-
-const signed = (value) => value > 0 ? "+" + value : String(value);
-
-function SimulationCrossSection({ scenario }) {
-  const bankY = 170;
-  const waterY = bankY - scenario.deltaCm * 1.6;
-  const bank = `ตลิ่ง ${BANK_CM} ซม.`;
-  const water = `น้ำ ${signed(scenario.deltaCm)} ซม.`;
-  return (
-    <figure className="scenario-figure">
-      <svg viewBox="0 0 510 307" role="img" aria-label={`ภาพจำลองหน้าตัดคลอง ${scenario.label} · ${bank} · ${water}`}>
-        <CanalSection left={0} right={510} top={0} bottom={307} bankY={bankY} bedY={278} waterY={waterY} inset={137} />
-        <g transform={`translate(0 ${bankY})`}>
-          <path d="M112 0H373" stroke="#303d31" strokeWidth="5" strokeDasharray="7 4" />
-          <path d="M112 0H373" stroke="#e7f6b4" strokeWidth="2.4" strokeDasharray="7 4" />
-          <rect x="9" y="-17" width="116" height="34" rx="7" fill="#234c3c" stroke="#e7f6b4" />
-          <text x="67" y="0" dy=".32em" fontSize="18" textAnchor="middle" fontWeight="700" fill="#fff">{bank}</text>
-        </g>
-        <g transform={`translate(0 ${waterY})`}>
-          <path d="M137 0H390" stroke="#094d67" strokeWidth="6" />
-          <path d="M137 0H390" stroke="#8df3ff" strokeWidth="2.8" />
-          <rect x="385" y="-17" width="116" height="34" rx="7" fill="#083d57" stroke="#8df3ff" />
-          <text x="443" y="0" dy=".32em" fontSize="18" textAnchor="middle" fontWeight="700" fill="#fff">{water}</text>
-        </g>
-      </svg>
-      <figcaption>ระดับน้ำจำลองเทียบกับขอบคลองที่กำหนดไว้ {BANK_CM} ซม.</figcaption>
-    </figure>
-  );
-}
 
 function CampusDepth({ depth }) {
   return (
@@ -67,128 +35,74 @@ function CampusDepth({ depth }) {
   );
 }
 
-const meters = (cm) => (cm / 100).toFixed(2);
-const examples = [...STAGE_PRESETS, { value: 40, label: "ล้น 40 ซม." }];
-
-function CanalControls({ reference, live, stage, apply, reset, draft, setDraft, onCopy }) {
-  const { bankCm, fromStation } = reference;
-  const waterCm = bankCm + stage;
-  const enteredCm = draft === null ? waterCm : parseLevelCm(draft);
-  const canCopy = live && parseLevelCm(meters(live.waterCm)) !== null;
-  const invalid = enteredCm === null;
-  const pending = !invalid && enteredCm !== waterCm;
-
-  function setLevel(cm, base = reference) {
-    setDraft(null);
-    apply(cm - base.bankCm, base);
-  }
-
-  return (
-    <div className="flood-controls canal-controls">
-      <p className="body-text">ค่าคลองใช้ทดสอบหน้าตัดและบันทึกกรณีแยกจากน้ำบนถนน</p>
-      <form onSubmit={(event) => { event.preventDefault(); if (!invalid) setLevel(enteredCm); }} noValidate>
-        <label htmlFor="level">ระดับน้ำคลองบางบัว <span>(ม.รทก.)</span></label>
-        <div className="flood-input">
-          <input id="level" type="number" inputMode="decimal" min={LEVEL_RANGE.min} max={LEVEL_RANGE.max} step="0.01"
-            value={draft ?? meters(waterCm)} onChange={(e) => setDraft(e.target.value)}
-            aria-invalid={invalid} aria-describedby="level-note" />
-          <Button type="submit" variant="primary" disabled={invalid}>จำลอง</Button>
-        </div>
-        <div id="level-note">
-          {invalid ? <span role="alert">กรอก −2 ถึง 3 เมตร ทศนิยมไม่เกิน 2 ตำแหน่ง</span>
-            : pending ? <span>กดจำลองเพื่อแทนค่า {meters(waterCm)} ม.รทก.</span>
-            : <span>{fromStation ? "ตลิ่งอ้างอิงจากสถานี" : "ตลิ่งสมมติ"} {meters(bankCm)} ม.รทก.</span>}
-        </div>
-      </form>
-      <input className="flood-slider" aria-label="ปรับระดับน้ำคลองจำลอง" type="range" min={LEVEL_RANGE.min * 100}
-        max={LEVEL_RANGE.max * 100} step="1" value={waterCm} aria-valuetext={meters(waterCm) + " ม.รทก."}
-        onChange={(e) => setLevel(e.target.valueAsNumber)} />
-      <div className="flood-presets">
-        {examples.map(({ value, label }) => (
-          <Button key={value} aria-pressed={stage === value && !pending} onClick={() => setLevel(bankCm + value)}>
-            {value === 15 ? "ล้น 15 ซม." : label}
-          </Button>
-        ))}
-      </div>
-      <div className="flood-sync">
-        <Button disabled={!canCopy} onClick={() => setLevel(live.waterCm, { bankCm: live.bankCm, fromStation: true })}>
-          <Waves size={16} /> {canCopy ? `ใช้ค่าจากสถานี ${meters(live.waterCm)} ม.` : "ค่าจากสถานีไม่พร้อม"}
-        </Button>
-        <Button className="icon-button" aria-label="คืนค่าเริ่มต้น" title="คืนค่าเริ่มต้น"
-          onClick={() => { setDraft(null); reset(); }}><RotateCcw size={17} /></Button>
-      </div>
-      <p className="body-text">{stageLabel(stage)}</p>
-      {stage > 0 && stage * 10 <= MAX_STREET_MM &&
-        <Button onClick={() => onCopy(stage * 10)}>สมมติให้น้ำบนถนนลึก {stage} ซม. เท่าส่วนล้นคลอง</Button>}
-    </div>
-  );
-}
-
 export default function SimulationPage() {
-  const [searchParams] = useSearchParams();
-  const { snapshot } = useDashboard();
-  const live = stationLevels(snapshot?.water);
-  const [gate, setGate] = useState({ streetDepthMm: 200, riseMm: GATE_RISE_MM, exitRiseMm: EXIT_RISE_MM, animate: false });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { snapshot, query } = useDashboard();
+  const live = canalSample(snapshot?.water);
   const [override, setOverride] = useState(null);
-  const [draft, setDraft] = useState(null);
+  const [session, setSession] = useState(0);
   const [sensor, setSensor] = useState(() => parseSimulationCm(searchParams.get("sensor"), SENSOR_RANGE) ?? SENSOR_RANGE.initial);
-  const stage = override?.stage ?? simulationStartStage(searchParams.get("stage"));
-  const reference = override?.reference ?? { bankCm: live?.bankCm ?? DEMO_BANK_CM, fromStation: Boolean(live) };
-  const fitsLegacyCase = stage >= STAGE_RANGE.min && stage <= STAGE_RANGE.max;
+  const linkStage = searchParams.has("stage") ? simulationStartStage(searchParams.get("stage")) : null;
+  // Follow the dashboard until the presenter starts editing, playing or seeking.
+  const input = override ?? initialInput(live, linkStage);
+  const stage = input.waterCm - input.bankCm;
+  const canSave = input.roadMm === null && stage >= STAGE_RANGE.min && stage <= STAGE_RANGE.max;
   const apiUrl = `${SIMULATION_API_PATH}?${new URLSearchParams({ stage, sensor })}`;
 
   function reset() {
-    setOverride({ stage: STAGE_RANGE.initial, reference: { bankCm: live?.bankCm ?? DEMO_BANK_CM, fromStation: Boolean(live) } });
+    const params = new URLSearchParams(searchParams);
+    params.delete("stage");
+    params.delete("sensor");
+    setSearchParams(params, { replace: true });
+    setOverride(null);
     setSensor(SENSOR_RANGE.initial);
+    setSession((version) => version + 1);
   }
 
   return (
     <div className="page-stack simulation-page">
-      <PageHeading title="จำลองน้ำท่วม SPU" action={<Link to="/water" className="text-link">ดูข้อมูลจริง <ArrowRight size={17} /></Link>}>
-        สำหรับนำเสนอ · ไม่เปลี่ยนข้อมูลจริงหรือส่ง LINE
+      <PageHeading title="จำลองน้ำท่วม SPU" action={
+        <div className="simulation-actions">
+          <Button onClick={reset}><RotateCcw size={16} /> คืนค่าเริ่มต้น</Button>
+          <Link to="/water" className="text-link">ดูข้อมูลจริง <ArrowRight size={17} /></Link>
+        </div>
+      }>
+        สำหรับสาธิตและทดสอบ · ไม่เปลี่ยนข้อมูลจริงหรือส่ง LINE
       </PageHeading>
-      <GateLab input={gate} setInput={setGate} />
+      <GateLab key={session} input={input} setInput={setOverride} live={live} loading={query.isPending} />
       <details className="panel flood-more" open={searchParams.has("stage") || searchParams.has("sensor")}>
-        <summary>หน้าตัดคลอง เซนเซอร์ทดสอบ และบันทึกกรณี</summary>
-        <CanalControls stage={stage} reference={reference} live={live} reset={reset} draft={draft} setDraft={setDraft}
-          apply={(next, base) => setOverride({ stage: next, reference: base })}
-          onCopy={(mm) => {
-            setGate({ ...gate, streetDepthMm: mm, animate: true });
-            document.querySelector(".flood-lab").scrollIntoView({ block: "start" });
+        <summary>เซนเซอร์ทดสอบและกรณีที่บันทึก</summary>
+        <p className="body-text">{canSave
+          ? `บันทึกค่าคลองเทียบตลิ่ง ${stage > 0 ? "+" : ""}${stage} ซม. และค่าเซนเซอร์เท่านั้น ไม่รวมค่าสันประตูหรือผลการไหล`
+          : "เลือกโหมดคลองและระดับเทียบตลิ่ง −40 ถึง +40 ซม. เพื่อบันทึกหรือเปิด JSON ยังเปิดกรณีเดิมได้"}</p>
+        <div className="simulation-grid">
+          <SavedCasesPanel stage={stage} sensor={sensor} canSave={canSave} onRestore={({ stageCm, sensorCm }) => {
+            setOverride({ ...withStage(input, stageCm, "saved"), animate: true });
+            setSensor(sensorCm);
+            document.querySelector(".flood-lab")?.scrollIntoView({ block: "start" });
           }} />
-        {fitsLegacyCase ? (
-          <div className="page-stack">
-            <div className="simulation-grid">
-              <Panel title="หน้าตัดเทียบขอบคลอง">
-                <SimulationCrossSection scenario={scenarioAt(stage)} />
-              </Panel>
-              <Panel title="ทดสอบเซนเซอร์แยก">
-                <CampusDepth depth={sensor} />
-                <div className="slider-field sensor-field">
-                  <label htmlFor="sensor">ความลึกน้ำที่จุดวัดสมมติใน SPU</label>
-                  <input id="sensor" type="range" min={SENSOR_RANGE.min} max={SENSOR_RANGE.max} step="1" value={sensor}
-                    onChange={(event) => setSensor(event.target.valueAsNumber)} aria-valuetext={sensor + " เซนติเมตร"} aria-describedby="sensor-note" />
-                  <p className="small-text" id="sensor-note">ค่านี้ใช้ทดสอบเซนเซอร์แยกจากภาพน้ำท่วมด้านบน</p>
-                </div>
-                <a className="button" href={apiUrl} target="_blank" rel="noopener" aria-label="เปิดผล JSON ในแท็บใหม่">
-                  <FileJson size={16} aria-hidden="true" /> เปิดผล JSON
-                </a>
-              </Panel>
+          <Panel title="ทดสอบเซนเซอร์แยก">
+            <CampusDepth depth={sensor} />
+            <div className="slider-field sensor-field">
+              <label htmlFor="sensor">ความลึกน้ำที่จุดวัดสมมติใน SPU</label>
+              <input id="sensor" type="range" min={SENSOR_RANGE.min} max={SENSOR_RANGE.max} step="1" value={sensor}
+                onChange={(event) => setSensor(event.target.valueAsNumber)} aria-valuetext={sensor + " เซนติเมตร"} aria-describedby="sensor-note" />
+              <p className="small-text" id="sensor-note">ค่านี้ใช้ทดสอบเซนเซอร์แยกจากภาพน้ำท่วมด้านบน</p>
             </div>
-            <SavedCasesPanel stage={stage} sensor={sensor} onRestore={({ stageCm, sensorCm }) => {
-              setDraft(null);
-              setOverride({ stage: stageCm, reference });
-              setSensor(sensorCm);
-            }} />
-          </div>
-        ) : <p className="body-text">หน้าตัดและการบันทึกกรณีรองรับระดับเทียบตลิ่ง −40 ถึง +40 ซม. เลือกค่าตัวอย่างเพื่อใช้งาน</p>}
+            {canSave && <a className="button" href={apiUrl} target="_blank" rel="noopener" aria-label="เปิดผล JSON ในแท็บใหม่">
+              <FileJson size={16} aria-hidden="true" /> เปิดผล JSON
+            </a>}
+          </Panel>
+        </div>
       </details>
       <details className="panel flood-more">
         <summary>วิธีอ่านผลและข้อจำกัด</summary>
-        <p className="body-text">จำลองน้ำจากถนนพหลโยธินเข้าทาง A ข้างอาคาร 2 และ B ฝั่งทางออกอีกด้านของสระเท่านั้น กรอกความลึกหน้า A เพียงจุดเดียว ระบบสมมติให้ผิวน้ำภายนอกสูงเท่ากันทั้งสองฝั่ง</p>
+        <p className="body-text">ใช้ระดับน้ำและตลิ่งจากแหล่งเดียวกับหน้าคลองบางบัว หรือกรอกค่าทดสอบแล้วกด “จำลอง” เมื่อเริ่มเล่น ระบบเก็บค่าชุดนั้นไว้จนกว่าจะเปลี่ยนเอง กด “ใช้ค่าจากสถานี” เพื่อนำค่าล่าสุดมาทดสอบอีกครั้ง</p>
+        <p className="body-text">น้ำที่สูงกว่าตลิ่ง 1 ซม. ให้ถนนพหลโยธินหน้า A มีน้ำลึก 1 ซม. สูงสุด 100 ซม. เป็นสมมติฐานเพื่อทดสอบเว็บ ยังไม่มีข้อมูลยืนยันความสัมพันธ์นี้ ภาพแสดงการไล่ระดับไปยังค่าที่เลือก ไม่ใช่ประวัติการวัด</p>
+        <p className="body-text">เลือก “กำหนดน้ำบนถนน” เพื่อข้ามการคำนวณจากคลอง ใช้ความลึกที่ถนนหน้า A โดยสมมติให้ผิวน้ำภายนอกสูงเท่ากันทั้งสองฝั่ง น้ำเข้าทาง A ข้างอาคาร 2 และ B ฝั่งทางออกอีกด้านของสระเท่านั้น</p>
         <p className="body-text">ค่าเริ่มต้นใช้ระดับปาก A 1.269 ม. และ B 1.323 ม. แทนสันชั่วคราว เมื่อวัดจากพื้นถนนหน้า A ที่ 1.021 ม. น้ำต้องลึกเกิน 24.8 และ 30.2 ซม. ตามลำดับจึงผ่านได้ ถ้าวัดจากพื้นถนนหน้า B ที่ 1.022 ม. สัน B จะสูง 30.1 ซม.</p>
-        <p className="body-text">ลองกด “ล้น A และ B” เพื่อดูน้ำเข้าทั้งสองทาง เส้นทางจาก A ผ่านถนนด้านใน 0.907 ม. ส่วน B ผ่านจุด 1.208 ม. น้ำด้านในอาจมาถึงอีกประตูก่อนที่ประตูนั้นจะล้น ระบบนับพื้นที่และปริมาตรส่วนที่ซ้อนกันครั้งเดียว</p>
-        <p className="body-text">เลื่อนแถบใต้ภาพเพื่อดูแต่ละช่วง เลือกอาคารเพื่อเทียบผิวน้ำข้างอาคารกับพื้นชั้น 1 การสูงกว่าพื้นยังไม่ได้ยืนยันว่ามีน้ำในอาคาร</p>
+        <p className="body-text">กด “เล่นสาธิต” เพื่อลองเหตุการณ์คลองล้น 40 ซม. เส้นทางจาก A ผ่านถนนด้านใน 0.907 ม. ส่วน B ผ่านจุด 1.208 ม. น้ำด้านในอาจมาถึงอีกประตูก่อนที่ประตูนั้นจะล้น ระบบนับพื้นที่และปริมาตรส่วนที่ซ้อนกันครั้งเดียว</p>
+        <p className="body-text">เลื่อนแถบเหนือผังเพื่อดูแต่ละช่วง เลือกอาคารเพื่อเทียบผิวน้ำข้างอาคารกับพื้นชั้น 1 การสูงกว่าพื้นยังไม่ได้ยืนยันว่ามีน้ำในอาคาร</p>
         <p className="body-text">กดมุมผังเพื่อดูถนนที่อาคารบังอยู่ หรือกดขยายประตูแล้วเลือกขยายสระเพื่อดูทางเลียบสระน้ำพุ รูปทรงและความสูงอาคารเป็นภาพจำลอง เลข 8 และ 12 อ้างอิงผังเดิมของมหาวิทยาลัย</p>
         <p className="body-text">ระบบประมาณระดับพื้นระหว่างจุดวัด {SPOTS.length} จุดในแปลน โดยอ่านค่าเป็นเมตร ยังไม่ยืนยันว่าใช้หมุดเดียวกับสถานีคลอง พื้นที่และปริมาตรใช้เพื่อสาธิตเท่านั้น ไม่ใช้พยากรณ์น้ำท่วม</p>
       </details>

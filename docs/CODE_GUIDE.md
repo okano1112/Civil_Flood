@@ -5,11 +5,13 @@
 | อยากแก้อะไร | เริ่มที่ไฟล์นี้ |
 | --- | --- |
 | URL หรือเมนู | [main.jsx](../src/main.jsx) · [Layout.jsx](../src/components/Layout.jsx) |
-| หน้าและปุ่มของแบบจำลอง | [SimulationPage.jsx](../src/pages/SimulationPage.jsx) |
-| ค่าตั้งต้น ช่วงตัวเลื่อน และการแปลผลระดับน้ำเทียบตลิ่ง | [simulation/model.js](../src/simulation/model.js) |
+| หน้าและปุ่มของแบบจำลอง | [SimulationPage.jsx](../src/pages/SimulationPage.jsx) · [GateLab.jsx](../src/simulation/GateLab.jsx) · [RouteControls.jsx](../src/simulation/RouteControls.jsx) |
+| ค่าคลองเริ่มต้น น้ำบนถนน และลำดับภาพ | [canalRoute.js](../src/simulation/canalRoute.js) · [CanalRoadSection.jsx](../src/simulation/CanalRoadSection.jsx) |
+| ระดับจากแปลน สันประตู และการกระจายน้ำบนผัง | [campusSurvey.js](../src/simulation/campusSurvey.js) · [campusFlood.js](../src/simulation/campusFlood.js) · [CampusScene.jsx](../src/simulation/CampusScene.jsx) |
+| ช่วงค่าที่บันทึกได้และเซนเซอร์ทดสอบ | [simulation/model.js](../src/simulation/model.js) |
 | ปุ่มบันทึก ตารางเปรียบเทียบ และดาวน์โหลด | [simulation/SavedCasesPanel.jsx](../src/simulation/SavedCasesPanel.jsx) |
 | อ่านเขียนเคสในเบราว์เซอร์และจัดรูปแบบ CSV | [simulation/savedCases.js](../src/simulation/savedCases.js) |
-| สี ระยะ และเลย์เอาต์ | [index.css](../src/index.css) ค้นคำว่า `simulation-` สำหรับหน้าจำลอง |
+| สี ระยะ และเลย์เอาต์ | [index.css](../src/index.css) · [หน้าจำลอง](../src/pages/simulation.css) · [หน้าตัดคลองและถนน](../src/simulation/canal-road.css) |
 | หน้าภาพรวมข้อมูลจริง | [OverviewPage.jsx](../src/pages/OverviewPage.jsx) · [data/dashboard.js](../src/data/dashboard.js) |
 | URL ของผู้ให้ข้อมูลและรหัสสถานี | [data-sources.js](../src/data-sources.js) · [config.js](../src/config.js) |
 | URL ของ API วิ่งเข้าไฟล์ไหน | [api-router.js](../server/api-router.js) · [monitoring-api.js](../server/monitoring-api.js) |
@@ -24,18 +26,12 @@
 
 ## ลองตามโค้ดหน้าจำลอง
 
-1. ใน [SimulationPage.jsx](../src/pages/SimulationPage.jsx) ตัวเลื่อนคลองและ SPU เก็บค่าคนละตัวใน React state เมื่อปรับตัวเลื่อน หน้าเรียก `scenarioAt()` เพื่ออ่านสถานะจากระดับคลอง
-2. ใน [model.js](../src/simulation/model.js) ค่าส่วนต่างเท่ากับ **ระดับน้ำสมมติ − ระดับขอบคลองสมมติ** โดยขอบคลองกำหนดไว้ที่ 0 ซม. ผลลบคือระยะที่ยังต่ำกว่าขอบ ศูนย์คือเสมอขอบ ผลบวกคือความสูงเหนือตลิ่ง ตัวเลื่อนเซ็นเซอร์ SPU เป็นค่าทดลองแยกที่ผู้ใช้กำหนดเอง
-3. ปุ่มและตารางบันทึกอยู่ใน [SavedCasesPanel.jsx](../src/simulation/SavedCasesPanel.jsx) เมื่อกดบันทึก [savedCases.js](../src/simulation/savedCases.js) ตรวจช่วงตัวเลขและชื่อก่อนเก็บลง `localStorage` เมื่อดาวน์โหลด CSV ระบบนำเฉพาะชื่อและค่าตัวเลื่อนทั้งสองออกไป ผู้ดูแลจึงคำนวณผลซ้ำจากค่าเดิมได้
-4. เมื่อแก้สมการ ช่วงค่า หรือ CSV ให้รัน `node --test test/simulation.test.js` แล้วเปิด `/simulation` เพื่อลองกรณีต่ำกว่า เสมอ และสูงกว่าขอบ ถ้าเปลี่ยนช่วงของตัวเลื่อน ให้ตรวจ SQL migration/constraint และเอกสาร Supabase ด้วย
+1. [SimulationPage.jsx](../src/pages/SimulationPage.jsx) อ่าน `snapshot.water` จาก `useDashboard()` แล้วส่งให้ `canalSample()` ใน [canalRoute.js](../src/simulation/canalRoute.js) เพื่อคัดลอกระดับน้ำ ตลิ่ง และเวลาวัด `initialInput()` เลือกค่าตั้งต้นจากลิงก์ สถานี หรือตัวอย่างตามลำดับ การแก้ค่ามีผลเฉพาะหน้าจำลอง
+2. `canalRoute()` ใช้ส่วนที่น้ำสูงกว่าตลิ่งจำลองความลึกถนน โดยแปลงเซนติเมตรเป็นมิลลิเมตรและจำกัดที่ 1,000 มม. โหมด **กำหนดน้ำบนถนน** ใช้ `roadMm` โดยตรง ส่วน `frame(progress)` ให้ระดับน้ำและลำดับภาพแต่ละช่วง
+3. [campusFlood.js](../src/simulation/campusFlood.js) เทียบผิวน้ำบนถนนกับสัน A และ B แล้วคำนวณพื้นที่ที่น้ำเข้าได้ ลองกด **เล่นสาธิต** แล้วเปิด **ตรวจการคำนวณ** เมื่อใช้สันเริ่มต้น ลองเปลี่ยนระดับเทียบตลิ่งเป็น +15, +25 และ +40 ซม. ตามลำดับ ควรเห็นน้ำท่วมเฉพาะถนน ผ่าน A และผ่านทั้งสองประตู [วิธีทดสอบและข้อจำกัด](CAMPUS_FLOOD.md)
+4. [SavedCasesPanel.jsx](../src/simulation/SavedCasesPanel.jsx) และ [savedCases.js](../src/simulation/savedCases.js) บันทึกชื่อ ระดับเทียบตลิ่ง (−40 ถึง +40 ซม.) และค่าเซนเซอร์ทดสอบ (0–100 ซม.) ใน `localStorage` และส่งออก CSV ค่าเซนเซอร์แยกจากน้ำบนผัง ค่าสันที่ปรับเองจะไม่ติดไปด้วย
 
-| ระดับคลองสมมติ | ค่าที่ตั้งให้เซ็นเซอร์ SPU | ผลที่ควรเห็น |
-| --- | --- | --- |
-| −15 ซม. | 0 ซม. | ผิวน้ำต่ำกว่าขอบคลอง 15 ซม. |
-| 0 ซม. | 0 ซม. | ผิวน้ำเสมอขอบคลอง ยังไม่มีน้ำเหนือขอบ |
-| +15 ซม. | 60 ซม. | ผิวน้ำสูงเหนือขอบคลอง 15 ซม. และมาตรวัด SPU แสดง 60 ซม. ตามค่าที่ตั้งแยก |
-
-ค่าจำลองเหมาะสำหรับอธิบายเงื่อนไขข้ามขอบคลองและเปรียบเทียบฉากที่ตั้งค่าเอง การประเมินน้ำท่วมจริงต้องใช้ชุดสำรวจระดับภูมิประเทศ ระดับตลิ่ง อัตราการไหล และการตรวจสอบกับเหตุการณ์จริง [ขอบเขตแบบจำลอง](FUTURE_EXTENSIONS.md)
+หลังแก้สมการ ช่วงค่า หรือ CSV ให้รัน `npm test` แล้วลองกรณีข้างต้นใน `/simulation` ถ้าเปลี่ยนช่วงค่าที่บันทึกได้ ให้ตรวจข้อกำหนดใน SQL migration และเอกสาร Supabase ด้วย
 
 ## เมื่อต้องแก้ข้อมูลจริง
 

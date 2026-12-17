@@ -5,6 +5,8 @@ import { drawArchitecture, drawShadows } from "./campusBuildings.js";
 import { drawEntrance } from "./campusEntrance.js";
 
 const TAU = Math.PI * 2;
+// Road-aligned survey coordinates, shared by the pavement and the flood layer.
+export const ROAD_MEDIAN_Y = 377;
 
 function fill(ctx, color, x, y, w, h) {
   ctx.fillStyle = color;
@@ -38,8 +40,8 @@ function frontage(ctx) {
     fill(ctx,"#384154",x+3,y+1,15,8);
     fill(ctx,"#d2d9d8",x+6,y+1,9,8);
   }
-  fill(ctx,"#eef0d7",0,377,3400,14);
-  fill(ctx,"#739461",0,379,3400,10);
+  fill(ctx,"#eef0d7",0,ROAD_MEDIAN_Y,3400,14);
+  fill(ctx,"#739461",0,ROAD_MEDIAN_Y+2,3400,10);
   ctx.restore();
 }
 
