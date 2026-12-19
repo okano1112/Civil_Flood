@@ -81,8 +81,8 @@ export default function SimulationPage({ pages }) {
     setSensor(sensorCm);
   }
 
-  function setGates({ roadMm, riseMm, exitRiseMm, animate }) {
-    setSamples(old => ({ ...old, gates: { roadMm, riseMm, exitRiseMm, animate } }));
+  function setGates({ roadMm, riseMm, exitRiseMm, front11RiseMm, rear10RiseMm, excluded, animate }) {
+    setSamples(old => ({ ...old, gates: { roadMm, riseMm, exitRiseMm, front11RiseMm, rear10RiseMm, excluded, animate } }));
   }
 
   const campus = <GateLab key={revision} input={input} setInput={setGates} />;
@@ -110,13 +110,13 @@ export default function SimulationPage({ pages }) {
             {pages}
             <Route path="campus" element={<>
               <PageHeading title="ผังน้ำท่วม SPU" action={<Link className="text-link" to="/simulation/water">ดูคลองบางบัว</Link>}>
-                ถนนพหลโยธิน · ค่าทั้งหมดในผังใช้เพื่อสาธิต
+                ถนนพหลโยธินและซอยบางบัว · ค่าทั้งหมดในผังใช้เพื่อสาธิต
               </PageHeading>
               {campus}
               <details className="panel flood-more">
                 <summary>วิธีอ่านผังและข้อจำกัด</summary>
                 <p className="body-text">สมมติให้น้ำล้นคลอง 1 ซม. ทำให้น้ำบนถนนหน้า A ลึก 1 ซม. สูงสุด 100 ซม. ยังไม่มีข้อมูลยืนยันความสัมพันธ์นี้ หรือหมุดร่วมของคลองกับแปลน</p>
-                <p className="body-text">ใช้ระดับปาก A ข้างอาคาร 2 และ B ฝั่งทางออกอีกด้านของสระแทนสันชั่วคราว เมื่อวัดจากพื้นถนนหน้า A น้ำต้องลึกเกิน 24.8 และ 30.2 ซม. ตามลำดับจึงผ่านได้ สามารถปรับสันแยกกันใต้หน้าตัด</p>
+                <p className="body-text">ใช้จุดถนนในแบบแทนสันชั่วคราว เมื่อเทียบจากถนนหน้า A น้ำต้องลึกเกิน 24.8 ซม. ที่ A, 30.2 ซม. ที่ B, 50.3 ซม. ที่ C หน้าอาคาร 11 และ 17.2 ซม. ที่ D หลังอาคาร 10 จึงผ่านได้ สมมติให้ซอยบางบัวมีผิวน้ำเท่าถนนพหลโยธิน ปิด D ได้เมื่อต้องการทดสอบเฉพาะฝั่งถนนใหญ่</p>
                 <p className="body-text">ขยายประตูเพื่อดูแนวน้ำบนถนนฝั่งมหาวิทยาลัย เลือกอาคารเพื่อเทียบผิวน้ำด้านนอกกับพื้นชั้น 1 ภาพไม่ได้คำนวณเวลาจริง ปริมาณฝน หรือการระบายน้ำ และใช้ยืนยันน้ำเข้าอาคารไม่ได้</p>
               </details>
             </>} />

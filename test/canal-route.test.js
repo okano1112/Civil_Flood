@@ -109,3 +109,11 @@ test("ทดสอบถนนโดยตรงแล้วกลับไป�
   assert.ok(linked.frame(0.2).roadProgress > 0 && linked.frame(0.2).roadProgress < 1);
   assert.deepEqual(linked.frame(1), { streetDepthMm: 150, roadProgress: 1, campusProgress: 0 });
 });
+
+test("การเล่นภาพเริ่มเมื่อท่วมซอยหลังอาคาร 10 และปิดทางเข้าเฉพาะจุดได้", () => {
+  const wet = canalRoute({ ...source, roadMm: 173 });
+  assert.equal(wet.frame(1).campusProgress, 1);
+  assert.equal(canalRoute({ ...source, roadMm: 173, excluded: ["D"] }).frame(1).campusProgress, 0);
+  assert.equal(canalRoute({ ...source, roadMm: 504, excluded: ["A", "B", "D"] }).frame(1).campusProgress, 1);
+  assert.equal(canalRoute({ ...source, roadMm: 503, excluded: ["A", "B", "D"] }).frame(1).campusProgress, 0);
+});

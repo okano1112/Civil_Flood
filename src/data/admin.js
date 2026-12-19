@@ -44,16 +44,16 @@ function hasAdminAccess(user) {
 
 async function clearSession(client) {
   await Promise.all([client.cancelQueries({ queryKey: ["admin"] }), client.cancelQueries({ queryKey: simulationKey })]);
-  client.setQueryData(sessionKey, (previous) => previous && { user: null });
-  client.setQueryData(simulationKey, (previous) => previous && { ...previous, authenticated: false });
+  client.setQueryData(sessionKey, (previous) => previous && { googleEnabled: previous.googleEnabled, user: null });
+  client.setQueryData(simulationKey, (previous) => previous && { ...previous, authenticated: false, canSendLine: false });
   client.removeQueries({ queryKey: ["admin"], predicate: ({ queryKey }) => queryKey[1] !== "session" });
 }
 
-export async function loginSimulation(client, password) {
-  const result = await adminJson("/api/simulation?action=login", { method: "POST", data: { password } });
+export async function loginSimulation(client, username, password) {
+  const result = await adminJson("/api/simulation?action=login", { method: "POST", data: { username, password } });
   if (result?.authenticated !== true) throw new Error("เข้าสู่หน้าจำลองไม่สำเร็จ");
   await client.cancelQueries({ queryKey: simulationKey });
-  client.setQueryData(simulationKey, { authenticated: true, configured: true });
+  client.setQueryData(simulationKey, { authenticated: true, configured: true, canSendLine: result.canSendLine === true });
 }
 
 export async function logoutAdmin(client, { user, presenter }) {
@@ -92,8 +92,7 @@ export function useAdminSession(scope = "admin") {
   const client = useQueryClient();
   const password = useSessionQuery(simulationKey, "/api/simulation?action=session",
     (data) => data?.configured === true && data.authenticated === true, scope);
-  // A presenter cookie grants only simulation access. Never derive a Google
-  // role or permission for LINE and reports from the password endpoint.
+  // The standalone account never grants a Google role or access to reports.
   const google = useSessionQuery(sessionKey, adminUrl("session"), (data) => hasAdminAccess(data?.user), scope,
     scope !== "simulation" || (!password.checking && !password.active));
   const canSimulate = password.active || google.active;

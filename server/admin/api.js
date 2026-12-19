@@ -3,6 +3,7 @@ import { confirmedDebugPreview, debugPreview } from "../../simulation-test/debug
 import { buildAdminPreview } from "./preview.js";
 import { createLineSender, permitsLineDelivery } from "../line.js";
 import { getMonitoringService } from "../monitoring.js";
+import { createPresenterAccess } from "../simulation-auth.js";
 import { HISTORY_HOURS } from "../providers/popnix.js";
 import { createAdminAccess } from "./access.js";
 import { normalizeAdminEmail } from "./store.js";
@@ -107,16 +108,22 @@ function lineOutcome(result) {
 
 export function createAdminApi({
   env = process.env, request, requestLine, now = Date.now, getHistory, getWater,
-  store: customStore, auth: customAuth,
+  store: customStore, auth: customAuth, localSimulation = false,
 } = {}) {
   const { configured, auth, store, ownerEmail } = createAdminAccess({
     env, request, now, store: customStore, auth: customAuth,
   });
   const testEnabled = env.LINE_TEST_BROADCAST_ENABLED === "true";
   const liveEnabled = env.LINE_LIVE_BROADCAST_ENABLED === "true";
-  const sender = configured && permitsLineDelivery(env) && (testEnabled || liveEnabled)
+  // Standalone username sessions can use just the LINE actions. Never fall back
+  // to them when the deployment requires Google, even during a Supabase outage.
+  const standalone = env.ADMIN_REQUIRE_LOGIN !== "true" && env.SIMULATION_LINE_ENABLED === "true";
+  const lineAccess = standalone ? createPresenterAccess({ env, now, localSimulation }) : null;
+  const sender = (configured || standalone) && permitsLineDelivery(env) && (testEnabled || liveEnabled)
     ? createLineSender(env, { requestLine, timeoutMs: 5_000, delivery: "broadcast" }) : null;
-  const flexEnv = { ...env, LINE_PUBLIC_BASE_URL: env.LINE_PUBLIC_BASE_URL?.trim() || auth.origin };
+  const site = standalone && env.SIMULATION_ORIGIN?.trim();
+  const flexEnv = { ...env, LINE_PUBLIC_BASE_URL: env.LINE_PUBLIC_BASE_URL?.trim()
+    || (site && site.startsWith("https://") ? site : auth.origin) };
 
   const readWater = getWater ?? (() => getMonitoringService().getWater());
   const previewFor = (scenario, params) => scenario === "debug"
@@ -132,8 +139,7 @@ export function createAdminApi({
     });
   }
 
-  async function preview(params, response, user) {
-    if (!["owner", "operator"].includes(user.role)) return error(response, 403, "บัญชีนี้ไม่มีสิทธิ์เตรียมการ์ด");
+  async function preview(params, response) {
     const scenario = params.get("scenario");
     if (!fitsQuery(params, scenario === "debug" ? ["scenario", "sample"] : ["scenario"])) {
       return error(response, 400, "กรุณาเลือกประเภทการ์ด");
@@ -227,8 +233,22 @@ export function createAdminApi({
     return json(response, 200, { broadcastEnabled, liveAvailable: Boolean(sender) });
   }
 
+  async function deliver(message, id) {
+    try {
+      return lineOutcome(await sender(message, id));
+    } catch {
+      return lineOutcome({ kind: "network" });
+    }
+  }
+
+  function receipt(response, outcome, history = {}) {
+    if (outcome.status !== "accepted") {
+      return json(response, outcome.responseStatus, { error: outcome.error, retryable: outcome.status === "unknown", ...history });
+    }
+    return json(response, 200, { status: "accepted", requestId: outcome.requestId, ...history });
+  }
+
   async function broadcast(request, response, params, user, startedAt) {
-    if (!["owner", "operator"].includes(user.role)) return error(response, 403, "บัญชีนี้ไม่มีสิทธิ์ส่ง Broadcast");
     if (!sender) return error(response, 503, "ระบบยังไม่ได้เปิดการส่ง LINE จริง");
     const id = request.headers["idempotency-key"];
     const scenario = params.get("scenario");
@@ -244,11 +264,15 @@ export function createAdminApi({
     const payload = await previewFor(scenario, params);
     if (!payload) return unavailableCard(response, scenario);
     if (request.headers["x-bimclub-preview"] !== payload.previewId || (payload.operationId && id !== payload.operationId)
-      || (scenario === "debug" && !confirmedDebugPreview(payload, env, request.headers, now))) {
+      || (scenario === "debug" && !confirmedDebugPreview(payload, env, request.headers, now))
+      || (payload.expires && now() >= payload.expires)) {
       return json(response, 409, { error: "ข้อมูลเปลี่ยนแล้ว กรุณาโหลดตัวอย่างใหม่ก่อนยืนยัน", retryable: false });
     }
     // Leave time for the LINE call and the completion write within the 20-second Function.
     if (now() - startedAt > 6_000) return error(response, 503, "โหลดข้อมูลช้าเกินไป ยังไม่ได้ส่ง กรุณาลองใหม่");
+    // No Supabase audit store in standalone mode. Keep LINE's retry key and
+    // the same server-rendered, freshly rechecked Flex as the preview.
+    if (standalone) return receipt(response, await deliver(payload.flexMessage, id));
     const reservation = await store.reserveBroadcast({ id, actor: user, scenario: payload.logScenario ?? scenario, message: payload.flexMessage });
     if (!reservation.claimed) {
       if (reservation.event.status === "accepted") {
@@ -266,13 +290,7 @@ export function createAdminApi({
       return json(response, 409, { error: reason, retryable: false });
     }
 
-    let result;
-    try {
-      result = await sender(reservation.message, id);
-    } catch {
-      result = { kind: "network" };
-    }
-    const outcome = lineOutcome(result);
+    const outcome = await deliver(reservation.message, id);
     // Retry only the audit write, never the LINE call. Leave headroom for the Function deadline.
     let saved = false;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -284,11 +302,7 @@ export function createAdminApi({
         if (failure.status !== 503 || now() - startedAt >= 16_000) break;
       }
     }
-    const history = saved ? {} : { historyPending: true };
-    if (outcome.status !== "accepted") {
-      return json(response, outcome.responseStatus, { error: outcome.error, retryable: outcome.status === "unknown", ...history });
-    }
-    return json(response, 200, { status: "accepted", requestId: outcome.requestId, ...history });
+    return receipt(response, outcome, saved ? {} : { historyPending: true });
   }
 
   return async function adminApi(request, response, url = new URL(request.url, "http://localhost")) {
@@ -299,8 +313,13 @@ export function createAdminApi({
     if (actions.length !== 1 || !Object.hasOwn(METHODS, action)) return error(response, 404, "ไม่พบเส้นทางผู้ดูแล");
     const allow = METHODS[action];
     if (!allow.split(", ").includes(request.method)) return json(response, 405, { error: "Method not allowed" }, { Allow: allow });
-    if (!configured) return error(response, 503, "ระบบผู้ดูแลยังไม่ได้ตั้งค่า");
-    if (request.method === "POST" && !auth.sameOrigin(request)) {
+    const lineAction = action === "preview" || action === "broadcast";
+    if (action === "session" && lineAccess?.(request).configured) {
+      return json(response, 200, { googleEnabled: false, user: null, broadcastEnabled: false });
+    }
+    const scoped = lineAction && lineAccess?.(request);
+    if (!configured && !scoped) return error(response, 503, "ระบบผู้ดูแลยังไม่ได้ตั้งค่า");
+    if (request.method === "POST" && !(scoped ? scoped.sameOrigin : auth.sameOrigin(request))) {
       return error(response, 403, "เปิดหน้าจัดการจากเว็บ BimClub เพื่อดำเนินการ");
     }
     params.delete("action");
@@ -308,7 +327,7 @@ export function createAdminApi({
       if (action === "login") return await auth.login(request, response);
       if (action === "callback") return await auth.callback(request, response, url);
       if (action === "logout") return await auth.logout(request, response);
-      const user = await auth.authenticate(request, response);
+      const user = configured ? await auth.authenticate(request, response) : null;
       if (action === "session") {
         const canSend = Boolean(user && ["owner", "operator"].includes(user.role) && sender);
         return json(response, 200, {
@@ -316,13 +335,19 @@ export function createAdminApi({
           broadcastEnabled: canSend && await store.getBroadcastSetting(),
         });
       }
-      if (!user) return error(response, 401, "กรุณาเข้าสู่ระบบผู้ดูแล");
-      if (action === "preview") return await preview(params, response, user);
+      if (!user && !scoped?.authenticated) return error(response, 401, "กรุณาเข้าสู่ระบบผู้ดูแล");
+      if (lineAction) {
+        if (!(scoped ? scoped.canSendLine : ["owner", "operator"].includes(user.role))) {
+          return error(response, 403, "บัญชีนี้ไม่มีสิทธิ์ส่ง Broadcast");
+        }
+        if (action === "preview") return await preview(params, response);
+        return await broadcast(request, response, params, user, startedAt);
+      }
       if (action === "events") return await listEvents(params, response);
       if (action === "measurements") return await measurements(params, response);
       if (action === "members") return await members(request, response, user);
       if (action === "settings") return await settings(request, response, user);
-      return await broadcast(request, response, params, user, startedAt);
+      return error(response, 404, "ไม่พบเส้นทางผู้ดูแล");
     } catch (failure) {
       if (!response.headersSent) {
         if (failure.code === "broadcast_paused") {

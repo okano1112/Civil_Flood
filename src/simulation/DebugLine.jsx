@@ -30,20 +30,23 @@ function DebugDelivery({ sample, card, admin, broadcastEnabled }) {
 }
 
 export function DebugLine({ snapshot, streetDepthMm, isTest }) {
-  const { user, session, checking } = useAdminSession();
+  const { user, session, checking, simulationSession, presenter } = useAdminSession();
   const access = useHostedBroadcastAccess();
   const admin = ["owner", "operator"].includes(user?.role);
-  const authorized = admin || (!access.checking && !access.error && !access.adminRequired && (localBroadcast || access.authorized));
+  // The local tool also supports a separately configured single-chat test.
+  const standalone = !user && presenter && simulationSession.data?.canSendLine === true && !localBroadcast;
+  const adminEndpoint = admin || standalone;
+  const authorized = adminEndpoint || (!access.checking && !access.error && !access.adminRequired && (localBroadcast || access.authorized));
   const rain = siteRain(snapshot, "hour1");
   const sample = encodeDebugSample({ water: snapshot?.water, river: snapshot?.river, rain: rain?.hour1, streetDepthMm });
   // A presenter always has a preview. Only separately authorized senders can
   // prepare a signed card, and only the confirmation dialog performs delivery.
   const localCard = buildDebugCard(sample, window.location.origin);
   const preview = useQuery({
-    queryKey: ["admin", "debug-preview", admin, sample],
+    queryKey: ["admin", "debug-preview", admin, standalone, sample],
     enabled: !checking && authorized && !!localCard,
     queryFn: ({ signal }) => {
-      if (admin) return adminJson(adminUrl("preview", { scenario: "debug", sample }), { signal });
+      if (adminEndpoint) return adminJson(adminUrl("preview", { scenario: "debug", sample }), { signal });
       const params = new URLSearchParams({ scenario: "debug", format: "flex", sample });
       return adminJson("/api/simulation-test?" + params, { method: "POST", signal });
     },
@@ -69,13 +72,13 @@ export function DebugLine({ snapshot, streetDepthMm, isTest }) {
                 <div><dt>แหล่งข้อมูล</dt><dd>{isTest ? "ค่าที่ใช้ในโหมดทดสอบ" : "ค่าจากสถานีสำหรับสาธิต"} · ความลึกบนถนนเมื่อจบการจำลอง</dd></div>
                 <div><dt>ค่าบนการ์ด</dt><dd>{card.label}</dd></div>
               </dl>
-              {checking || access.checking || preview.isFetching ? <p role="status">กำลังตรวจสอบสิทธิ์และตัวอย่างการ์ด…</p>
+              {checking || (!adminEndpoint && access.checking) || preview.isFetching ? <p role="status">กำลังตรวจสอบสิทธิ์และตัวอย่างการ์ด…</p>
                 : !authorized ? <p className="data-notice" role="status">{access.error || "สิทธิ์นี้ดูตัวอย่างได้เท่านั้น การส่งจริงต้องมีสิทธิ์ส่ง LINE แยกต่างหาก"}</p>
                 : !ready ? <p className="data-notice" role="alert">ยังเตรียมการส่งไม่ได้ กรุณาโหลดตัวอย่างใหม่</p>
                 : <DebugDelivery key={card.previewId + ":" + card.expires} sample={sample} card={card}
-                  admin={admin} broadcastEnabled={session.data?.broadcastEnabled} />}
+                  admin={adminEndpoint} broadcastEnabled={standalone || session.data?.broadcastEnabled} />}
               {admin ? <Link className="text-link" to="/admin?tab=events">ตรวจประวัติส่ง LINE</Link>
-                : !authorized && <Link className="text-link" to="/admin">จัดการระบบ</Link>}
+                : <Link className="text-link" to="/admin?tab=line">จัดการระบบ · ส่ง LINE</Link>}
             </section>
           </div>
         ) : <EmptyState title="ยังสร้างการ์ดไม่ได้">ตรวจค่าระดับน้ำและฝน แล้วลองใหม่</EmptyState>}

@@ -15,7 +15,7 @@ Vercel Hobby จำกัด 12 Functions ต่อ deployment สำหรั�
 
 ### ตรวจสิทธิ์หน้าจำลอง
 
-สำหรับการนำเสนออย่างเดียว ให้ตั้ง [รหัสเฉพาะหน้าจำลอง](CAMPUS_FLOOD.md#ตั้งรหัสเฉพาะสำหรับนำเสนอ) แล้วทดลองเข้าที่ `/admin` ได้โดยไม่ต้องเปิดระบบ Google
+ก่อน Deploy ให้อัปเดต [บัญชีชื่อผู้ใช้และรหัสผ่าน](CAMPUS_FLOOD.md#ตั้งบัญชีชื่อผู้ใช้และรหัสผ่าน) โดยแทนค่า `SIMULATION_PASSWORD_HASH` เดิมด้วยค่าแบบ `scrypt-v2` และเปลี่ยน `SIMULATION_SESSION_SECRET` พร้อมกัน ตั้ง `SIMULATION_LINE_ENABLED=false` เพื่อสาธิตอย่างเดียว หรือเปิดสิทธิ์ส่งตาม [คู่มือผู้ดูแล](ADMIN_SETUP.md) แล้วจึง Deploy และทดลองเข้าที่ `/admin`
 
 สำหรับ Google ระบบใช้ [การตั้งค่าผู้ดูแลเดิม](ADMIN_SETUP.md) และ Function `api/simulation.js` ใน deployment เดียวกับหน้าเว็บ ตรวจว่า `ADMIN_ORIGIN` และ URL สำหรับรับผลการล็อกอินตรงกับโฮสต์ที่ทดสอบก่อนเปิด `ADMIN_REQUIRE_LOGIN=true`
 

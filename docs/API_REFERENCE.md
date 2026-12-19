@@ -23,8 +23,8 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 | `POST /api/simulation-test?action=broadcast-link` | เบราว์เซอร์ same-origin บน Vite loopback, body ว่าง | สร้างลิงก์ผู้ดูแลของ Production ซึ่งหมดอายุใน 5 นาที |
 | `GET\|POST /api/simulation-test?action=broadcast-admin` | GET ตรวจคุกกี้ และ POST ใช้ลิงก์จากปุ่มเปิดหน้าส่งบนเว็บจริง | `{ "authorized": true\|false }` เมื่อ GET และตั้งคุกกี้ `Secure` และ `HttpOnly` อายุ 8 ชั่วโมงเมื่อ POST ผ่าน |
 | `POST /api/simulation-test?action=broadcast` | เบราว์เซอร์ same-origin บน `civil-flood.vercel.app` พร้อมคุกกี้ผู้ดูแล, `scenario=warning\|overflow\|daily`, `format=flex`, header `Idempotency-Key` แบบ UUID, body ว่าง | ส่งการ์ด **[ทดสอบจำลอง]** ถึงเพื่อนของ LINE OA และคืน `status: accepted` เมื่อ LINE รับคำขอ |
-| `GET /api/admin?action=preview` | ต้องมีเซสชัน owner หรือ operator และระบุ `scenario=live\|warning\|overflow\|daily` | ตัวอย่าง Flex, `previewId`, `deliveryConfigured` และสำหรับค่าจริงมี `operationId`, `expires` แบบ epoch ms และ `source` |
-| `POST /api/admin?action=broadcast` | เซสชันผู้ส่ง, same-origin, `scenario` ตรงกับตัวอย่าง, `format=flex`, body ว่าง, header `X-BimClub-Preview` จาก `previewId` และ `Idempotency-Key` เป็น `operationId` สำหรับค่าจริงหรือ UUID ของรอบทดสอบ | ตรวจข้อมูลซ้ำและจองรายการก่อนติดต่อ LINE ถ้า `historyPending=true` ให้ตรวจประวัติและเก็บเลขคำขอ |
+| `GET /api/admin?action=preview` | ต้องมีเซสชัน owner, operator หรือบัญชีเดี่ยวที่เปิดสิทธิ์ส่ง และระบุ `scenario=live\|warning\|overflow\|daily` | ตัวอย่าง Flex, `previewId`, `deliveryConfigured` และสำหรับค่าจริงมี `operationId`, `expires` แบบ epoch ms และ `source` |
+| `POST /api/admin?action=broadcast` | เซสชันผู้ส่ง, same-origin, `scenario` ตรงกับตัวอย่าง, `format=flex`, body ว่าง, header `X-BimClub-Preview` จาก `previewId` และ `Idempotency-Key` เป็น `operationId` สำหรับค่าจริงหรือ UUID ของรอบทดสอบ | ตรวจข้อมูลซ้ำก่อนติดต่อ LINE เฉพาะโหมด Google จองรายการใน Supabase ถ้า `historyPending=true` ให้ตรวจประวัติและเก็บเลขคำขอ |
 | `GET /api/admin?action=events` | บัญชีที่ได้รับสิทธิ์ กรองด้วย `from`, `to`, `status`, `page` และ `format=json\|print\|csv` | ประวัติและสรุปการ์ดที่ส่งผ่าน Admin |
 
 เมื่อเปิด `ADMIN_REQUIRE_LOGIN=true` ให้ส่ง Broadcast ผ่าน [หน้าผู้ดูแล](ADMIN_SETUP.md) เท่านั้น ระบบปิดการส่ง Broadcast ด้วยลิงก์ส่วนตัวและเส้นทางข้อความเดิมในเซิร์ฟเวอร์ที่ใช้ค่านี้
@@ -35,10 +35,10 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 
 ### จำลองน้ำล้น
 
-ที่ `/admin` ให้ใช้รหัสเฉพาะหน้าจำลองหรือบัญชี Google ที่ได้รับสิทธิ์ แล้วเปิดลิงก์ในเบราว์เซอร์เดียวกัน เซิร์ฟเวอร์ตรวจคุกกี้และสิทธิ์ปัจจุบันทุกครั้ง
+ที่ `/admin` ให้ใช้ชื่อผู้ใช้และรหัสผ่านหรือบัญชี Google ที่ได้รับสิทธิ์ แล้วเปิดลิงก์ในเบราว์เซอร์เดียวกัน เซิร์ฟเวอร์ตรวจคุกกี้และสิทธิ์ปัจจุบันทุกครั้ง
 
-- `GET /api/simulation?action=session` ตรวจเฉพาะการตั้งค่าและสถานะสิทธิ์นำเสนอ `POST /api/simulation?action=login` รับ JSON ที่มี `password` เพียงฟิลด์เดียว และ `POST /api/simulation?action=logout` ออกจากระบบ ทั้งสองคำขอ POST ต้องมาจาก origin ของเว็บไซต์
-- `/api/simulation?view=page&stage=15&sensor=20` ตอบ `302` ไปยัง `/simulation?stage=15&sensor=20` หลังยืนยันสิทธิ์ เว็บเปิด [ผังน้ำท่วม SPU](CAMPUS_FLOOD.md) ที่ `/simulation/campus?stage=15&sensor=20` เพื่อรองรับลิงก์เดิม
+- `GET /api/simulation?action=session` ตรวจสถานะบัญชีเดี่ยวและคืน `canSendLine: true` เมื่อมีสิทธิ์เตรียมการส่ง `POST /api/simulation?action=login` รับ JSON ที่มี `username` และ `password` สองฟิลด์เท่านั้น และ `POST /api/simulation?action=logout` ออกจากระบบ ทั้งสองคำขอ POST ต้องมาจาก origin ของเว็บไซต์
+- `/api/simulation?view=page&stage=15&sensor=20` ตอบ `302` ไปยัง `/simulation?stage=15&sensor=20` หลังยืนยันสิทธิ์ เว็บเปิด [ผังน้ำท่วม SPU](CAMPUS_FLOOD.md) ที่ `/simulation/campus` และรับค่าจากลิงก์เดิมครั้งเดียว
 - `/api/simulation?stage=15&sensor=20` คืนผลเปรียบเทียบระดับน้ำกับขอบคลองในรูป JSON มี `overflow: true`, `overflowCm: 15` และ `simulation: true` โดยส่งค่า `sensor` ที่ระบุกลับใน `sensorCm` แยกจากการคำนวณน้ำล้น
 - หากละพารามิเตอร์ API ใช้ `stage=-15` เทียบขอบสมมติ 0 ซม. และ `sensor=0`
 - หากไม่มีเซสชันที่ใช้ได้ คำขอ JSON ตอบ `401` ส่วน `view=page` ตอบ `302` ไปที่ `/admin` หากยังตั้งค่าระบบผู้ดูแลไม่ครบหรือตรวจสอบสิทธิ์ไม่ได้ API ตอบ `503`

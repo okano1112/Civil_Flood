@@ -2,7 +2,6 @@ import { CAMPUS, MONITORING } from "../config.js";
 import { dashboardStatus, nearbyRainfall } from "../data/dashboard.js";
 import { waterStatus } from "../lib/waterStatus.js";
 import { LEVEL_RANGE } from "./campusFlood.js";
-import { FRONT_GATE } from "./campusSurvey.js";
 import { canalRoute } from "./canalRoute.js";
 
 export const sensors = {
@@ -75,8 +74,7 @@ export function siteRain(snapshot, key = "hour1") {
 
 export function roadResult(input) {
   const route = canalRoute(input);
-  const surface = FRONT_GATE.roadMm + route.targetMm;
-  const gates = [surface > route.crestMm && "A", surface > route.exitCrestMm && "B"].filter(Boolean);
+  const gates = route.gates.filter(g => g.enabled && route.targetMm > g.thresholdMm).map(g => g.code);
   return { depth: route.targetMm, direct: route.direct, capped: route.capped, gates };
 }
 

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { randomBytes, scryptSync } from "node:crypto";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { createAdminApi } from "../server/admin/api.js";
+import { createOverflowSimulationApi } from "../server/simulation-api.js";
 import { createSimulationTestApi } from "../simulation-test/api.js";
 
 const origin = "https://civil-flood.vercel.app";
@@ -146,6 +148,94 @@ const observation = {
   measuredAt: new Date(asOf - 60000).toISOString(), freshUntil: new Date(asOf + 60000).toISOString(),
 };
 const liveConfig = { ...env, LINE_LIVE_BROADCAST_ENABLED: "true" };
+
+async function standaloneLine(localSimulation = false) {
+  const username = randomBytes(10).toString("hex");
+  const password = randomBytes(20).toString("hex");
+  const salt = randomBytes(16).toString("hex");
+  const hash = scryptSync(JSON.stringify([username, password]), salt, 64).toString("hex");
+  const config = {
+    ...env, ADMIN_REQUIRE_LOGIN: "false", SIMULATION_LINE_ENABLED: "true",
+    SIMULATION_PASSWORD_HASH: `scrypt-v2:${salt}:${hash}`, SIMULATION_SESSION_SECRET: randomBytes(32).toString("hex"),
+  };
+  const host = localSimulation ? { host: "localhost:5173", origin: "http://localhost:5173" } : {};
+  const options = { env: config, now: () => asOf, localSimulation };
+  const signed = await invoke(createOverflowSimulationApi(options), "/api/simulation?action=login", {
+    method: "POST", body: { username, password }, headers: host,
+  });
+  assert.equal(signed.body.canSendLine, true);
+  const cookie = signed.headers["Set-Cookie"].split(";")[0];
+  const sent = [];
+  function server(overrides = {}) {
+    const api = createAdminApi({
+      ...options, env: { ...config, ...overrides }, getWater: async () => observation,
+      requestLine: async (url, { body, headers }) => {
+        sent.push([url, JSON.parse(body), headers["X-Line-Retry-Key"]]);
+        return new Response(null, { status: 200, headers: { "X-Line-Request-Id": "mock-request" } });
+      },
+    });
+    return (action, method = "GET", headers = {}) => invoke(api, "/api/admin?action=" + action, {
+      method, headers: { ...host, cookie, ...headers },
+    });
+  }
+  return { server, sent };
+}
+
+test("username login grants only opted-in LINE actions with the same checked preview and explicit POST", async () => {
+  const { server, sent } = await standaloneLine();
+  const call = server();
+  const preview = "preview&scenario=warning";
+  const send = "broadcast&scenario=warning&format=flex";
+  assert.deepEqual((await call("session")).body, { googleEnabled: false, user: null, broadcastEnabled: false });
+  for (const action of ["events", "members", "settings", "measurements"]) {
+    assert.equal((await call(action)).status, 503);
+  }
+  assert.equal((await call(preview, "GET", { cookie: undefined })).status, 401);
+  const { body: card } = await call(preview);
+  assert.equal(card.deliveryConfigured, true);
+  assert.match(card.flexMessage.altText, /ทดสอบจำลอง/);
+  assert.equal(card.flexMessage.contents.footer.contents[0].action.uri, origin + "/water");
+  const headers = { "idempotency-key": idempotencyKey, "x-bimclub-preview": card.previewId };
+  assert.equal((await call(send)).status, 405);
+  assert.equal((await call(send, "POST", { ...headers, origin: "https://elsewhere.example" })).status, 403);
+  assert.equal((await call(send, "POST", { ...headers, cookie: "no-session" })).status, 401);
+  assert.equal((await call(send, "POST", { ...headers, "x-bimclub-preview": undefined })).status, 409);
+  assert.equal((await call(send.replace("warning", "overflow"), "POST", headers)).status, 409);
+  assert.equal((await call("broadcast&scenario=live&format=flex", "POST", headers)).status, 403);
+  for (const overrides of [
+    { ADMIN_REQUIRE_LOGIN: "true" }, { SIMULATION_LINE_ENABLED: "false" }, { ALERT_DRY_RUN: "true" },
+    { LINE_TEST_BROADCAST_ENABLED: "false" }, { LINE_CHANNEL_ACCESS_TOKEN: "" }, { VERCEL_ENV: "preview" },
+  ]) {
+    assert.equal((await server(overrides)(send, "POST", headers)).status, 503);
+  }
+  assert.equal(sent.length, 0);
+  assert.deepEqual((await call(send, "POST", headers)).body, { status: "accepted", requestId: "mock-request" });
+  assert.deepEqual(sent, [["https://api.line.me/v2/bot/message/broadcast", { messages: [card.flexMessage] }, idempotencyKey]]);
+});
+
+test("local username sessions can confirm signed Debug samples and live readings only with the right keys", async () => {
+  const { server, sent } = await standaloneLine(true);
+  const call = server({ LINE_LIVE_BROADCAST_ENABLED: "true" });
+  const debug = "&scenario=debug&sample=120,80,-120,,60,90,288,280,182,400";
+  const { body: sample } = await call("preview" + debug);
+  const { body: liveCard } = await call("preview&scenario=live");
+  assert.equal(sample.deliveryConfigured, true);
+  assert.equal(liveCard.deliveryConfigured, true);
+  const headers = { "idempotency-key": idempotencyKey, "x-bimclub-preview": sample.previewId };
+  const liveHeaders = { ...headers, "x-bimclub-preview": liveCard.previewId };
+  const debugAction = "broadcast&format=flex" + debug;
+  const liveAction = "broadcast&format=flex&scenario=live";
+  assert.equal((await call(debugAction, "POST", headers)).status, 409);
+  assert.equal((await call(liveAction, "POST", liveHeaders)).status, 409);
+  assert.equal(sent.length, 0);
+  assert.equal((await call(debugAction, "POST", { ...headers, "x-bimclub-debug": sample.proof })).status, 200);
+  assert.equal((await call(liveAction, "POST", { ...liveHeaders, "idempotency-key": liveCard.operationId })).status, 200);
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[0][1].messages, [sample.flexMessage]);
+  assert.deepEqual(sent[1][1].messages, [liveCard.flexMessage]);
+  assert.equal(sent[1][2], liveCard.operationId);
+});
+
 const live = (options = {}) => fixture({
   config: liveConfig, now: () => asOf, getWater: async () => observation, ...options,
 });

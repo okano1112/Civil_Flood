@@ -1,5 +1,5 @@
 import { DEMO_BANK_CM, LEVEL_RANGE, stationLevels } from "./campusFlood.js";
-import { EXIT_GATE, EXIT_RISE_MM, FRONT_GATE, GATE_RISE_MM, MAX_STREET_MM } from "./campusSurvey.js";
+import { EXIT_RISE_MM, GATE_RISE_MM, MAX_STREET_MM, gateSettings } from "./campusSurvey.js";
 import { STAGE_RANGE } from "./model.js";
 
 const inRange = cm => cm >= LEVEL_RANGE.min * 100 && cm <= LEVEL_RANGE.max * 100;
@@ -33,13 +33,12 @@ const fraction = value => Math.max(0, Math.min(1, value));
 // Keep the dashboard's canal reading fixed. Only excess depth above its bank is
 // used for the 1:1 demonstration, never absolute MSL or the river level.
 export function canalRoute(input) {
-  const { waterCm, bankCm, roadMm, riseMm, exitRiseMm } = input;
+  const { waterCm, bankCm, roadMm } = input;
   const direct = roadMm != null;
   const excessMm = Math.max(0, waterCm - bankCm) * 10;
   const targetMm = roadMm ?? Math.min(excessMm, MAX_STREET_MM);
-  const crestMm = FRONT_GATE.roadMm + riseMm;
-  const exitCrestMm = EXIT_GATE.roadMm + exitRiseMm;
-  const firstCrest = Math.min(crestMm, exitCrestMm) - FRONT_GATE.roadMm;
+  const gates = gateSettings(input);
+  const firstCrest = Math.min(...gates.filter(gate => gate.enabled).map(gate => gate.thresholdMm));
 
   // Playback timings only. Finish the road frontage before any gate can spill.
   const frontMm = Math.max(1, Math.min(firstCrest, targetMm * 0.45));
@@ -56,5 +55,5 @@ export function canalRoute(input) {
   }
 
   return { direct, targetMm, capped: !direct && excessMm > MAX_STREET_MM,
-    crestMm, exitCrestMm, duration, frame };
+    gates, crestMm: gates[0].crestMm, exitCrestMm: gates[1].crestMm, duration, frame };
 }

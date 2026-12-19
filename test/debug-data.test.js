@@ -13,7 +13,7 @@ const live = Object.freeze({ water, river, rainfall: Object.freeze([gauge]), las
 const initial = initialInput(canalSample(water));
 const project = (input, samples = {}) => debugSnapshot(live, input, samples, 200);
 
-test("applying canal readings updates the test view, both gates and the LINE card without mutating the public dashboard", () => {
+test("applying canal readings updates the test view, active gates and the LINE card without mutating the public dashboard", () => {
   const input = withStage(initial, 40);
   const view = project(input, { water: { at: 250, reference: water }, river: { value: 3.05, bank: 2.8, at: 300 } });
   assert.equal(view.water.waterStatus, "critical");
@@ -21,7 +21,7 @@ test("applying canal readings updates the test view, both gates and the LINE car
   assert.equal(view.water.measuredAt, 250);
   assert.equal(view.river.waterLevel, 3.05);
   const { depth, gates } = roadResult(input);
-  assert.deepEqual(gates, ["A", "B"]);
+  assert.deepEqual(gates, ["A", "B", "D"]);
   const sample = encodeDebugSample({ ...view, streetDepthMm: depth, rain: siteRain(view)?.hour1 });
   const card = buildDebugCard(sample, "https://example.org");
   for (const text of ["[ทดสอบจำลอง]", "คลองบางบัว 1.20", "40.0 ซม.", "เจ้าพระยา 3.05", "1.2 มม."]) {
@@ -39,7 +39,9 @@ test("river and rainfall readings do not drive SPU flooding, even above the rive
   assert.equal(siteRain(view).hour1, 25);
   assert.equal(roadResult(initial).depth, 0);
   assert.deepEqual(roadResult(withStage(initial, 15)).gates, []);
-  assert.deepEqual(roadResult(withStage(initial, 25)).gates, ["A"]);
+  assert.deepEqual(roadResult(withStage(initial, 25)).gates, ["A", "D"]);
+  assert.deepEqual(roadResult(withStage(initial, 55)).gates, ["A", "B", "C", "D"]);
+  assert.deepEqual(roadResult({ ...withStage(initial, 55), excluded: ["C", "D"] }).gates, ["A", "B"]);
   assert.equal(roadResult({ ...initial, roadMm: 300 }).direct, true);
 });
 

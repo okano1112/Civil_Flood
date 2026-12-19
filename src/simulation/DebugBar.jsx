@@ -65,7 +65,7 @@ export function ReadingEditor({ kind, selector }) {
         }}><RotateCcw size={16} /> API</Button>}
       {selector && level && <div className="debug-presets" role="group" aria-label="ระดับเทียบตลิ่ง">
         <span>เทียบตลิ่ง {base.toFixed(2)} ม.{missingBank && " (สมมติ)"}</span>
-        {[0, 15, 25, 40].map(cm => {
+        {(water ? [0, 15, 25, 40, 55] : [0, 15, 25, 40]).map(cm => {
           const next = (Math.round(base * 100) + cm) / 100;
           return <Button key={cm} disabled={next < min || next > max} aria-pressed={current === next && draft === null}
             title={cm ? `ล้นตลิ่ง ${cm} ซม.` : "เสมอตลิ่ง"} onClick={() => submit(next)}>
@@ -94,7 +94,7 @@ function QuickInput({ section }) {
 export function RoadSummary() {
   const { road } = useDebug();
   return <span>{road.direct ? "ตั้งค่าถนนเอง" : "ผลเมื่อจบ · ถนน"} {formatNumber(road.depth / 10, 1)} ซม.
-    {road.capped && " (สูงสุด)"} · {road.gates.length ? "ผ่าน " + road.gates.join(" และ ") : road.depth > 0 ? "ยังไม่ผ่านประตู" : "ถนนแห้ง"}</span>;
+    {road.capped && " (สูงสุด)"} · {road.gates.length ? "ผ่าน " + road.gates.join(", ") : road.depth > 0 ? "ยังไม่ผ่านประตู" : "ถนนแห้ง"}</span>;
 }
 
 export function DebugBar({ section }) {

@@ -24,7 +24,7 @@ export function createApiRouter({ env = process.env, request, now = Date.now, lo
   const lineApi = createLineAlertApi(env);
   const overflowSimulationApi = createOverflowSimulationApi({ env, request, now, localSimulation });
   const simulationTestApi = createSimulationTestApi({ env, hosted: !localSimulation });
-  const adminApi = createAdminApi({ env, request, now, getHistory: service.getHistoryResult, getWater: service.getWater });
+  const adminApi = createAdminApi({ env, request, now, localSimulation, getHistory: service.getHistoryResult, getWater: service.getWater });
   const getForecast = env.ALERT_RAIN_FORECAST_ENABLED === "true" ? createRainForecast({ request, now }) : undefined;
   const alertCheckApi = createAlertCheckApi(env, { getWater: service.getWater, getForecast, now });
 

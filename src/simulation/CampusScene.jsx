@@ -5,7 +5,7 @@ import { drawGround, drawStructures, ROAD_MEDIAN_Y } from "./campusLandscape";
 import { PERIMETER } from "./campusPlan";
 import { BUILDINGS, C, FRAME, S, camera } from "./campusView";
 import { CAMPUS, CAMPUS_POINTS, stationLevels } from "./campusFlood";
-import { EXIT_GATE, FLOORS_MM, FRONT_GATE, GATE_RISE_MM, PARKING_TURN, POND_TURN } from "./campusSurvey";
+import { EXIT_GATE, GATES, FLOORS_MM, FRONT_GATE, GATE_RISE_MM, PARKING_TURN, POND_TURN } from "./campusSurvey";
 import "./campus-scene.css";
 
 function WaterLayer({ flood, progress, view }) {
@@ -118,13 +118,24 @@ function GateFlow({ view, flood, gates }) {
   if (!flood?.streetDepthMm) return null;
   const path = (points) => "M" + points.map(p => view.point(p).join(",")).join(" L");
   const flowing = gates.filter(gate => gate.active);
+  const rear = gates.find(gate => gate.code === "D");
+  const rearLane = path([[920,74], [1350,77], [1800,81]]);
   return (
     <svg viewBox="0 0 2000 1140" aria-hidden="true">
       <RoadPool view={view} depthMm={flood.streetDepthMm} progress={flood.roadProgress} />
+      {rear.enabled && (
+        <g strokeLinecap="round" fill="none">
+          <path d={rearLane} stroke="#139fc9" opacity=".78" pathLength="1" strokeDasharray={`${flood.roadProgress} 1`}
+            strokeWidth={view.zoom * (8 + 15 * Math.min(1, flood.streetDepthMm / 175))} />
+          {flood.roadProgress === 1 && <g className="campus-current">
+            <path d={rearLane} stroke="#aff4ff" strokeWidth={view.zoom * 2.5} strokeDasharray="20 14 5 17" />
+          </g>}
+        </g>
+      )}
       {flowing.map(({ code, point, site }) => (
         <g className="campus-surge" data-gate={code} key={code} fill="none" strokeLinecap="round">
-          {/* Both driveways face the same street. B has a narrower opening. */}
-          <g transform={`translate(${point.join(" ")}) scale(${view.zoom * (code === "A" ? 1 : .72)} ${view.zoom * view.tilt})`}>
+          {/* The Soi Bang Bua approach runs in the opposite direction. */}
+          <g transform={`translate(${point.join(" ")}) scale(${view.zoom * (code === "A" ? 1 : .72)} ${view.zoom * view.tilt}) ${code === "D" ? "rotate(152.2) scale(.64 .4)" : ""}`}>
             <path d="M-72 73 Q-20 66 -18 0 H18 Q20 66 72 73Z" fill="#12c4ee" opacity=".67" />
             <path className="campus-route" d="M-31 70 Q-9 53 -11 0 M9 75 L0 0 M36 70 Q14 48 11 0"
               stroke="white" strokeWidth="4" strokeDasharray="6 8" />
@@ -149,13 +160,17 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
   const [plan,setPlan] = useState(false);
   const view = useMemo(() => camera(plan,focus), [plan,focus]);
   const zoomed = focus === "gate";
-  const gates = [
-    { code: "A", name: "ทางเข้า", site: FRONT_GATE, point: view.point(FRONT_GATE.inlet),
-      active: flood?.headMm > 0, crest: flood?.crestMm },
-    { code: "B", name: "ทางออก", site: EXIT_GATE, point: view.point(EXIT_GATE.inlet),
-      active: flood?.exitHeadMm > 0, crest: flood?.exitCrestMm },
-  ];
+  const extra = focus === "C" || focus === "D";
+  const gates = (flood?.gates ?? GATES).map(gate => ({
+    ...gate, point: view.point(gate.site.inlet),
+  }));
+  const showGate = code => !focus || (zoomed && (code === "A" || code === "B")) || focus === code;
   const sample = view.point(selected.point);
+  const zoomEntry = (code, id) => {
+    onSelect(CAMPUS_POINTS.find(place => place.id === id));
+    setPlan(true);
+    setFocus(code);
+  };
   const marker = (p) => {
     // The media centre is tucked behind 9. Keep its number above the west end.
     const hidden = p.id===12 && !plan && focus?.id!==12;
@@ -170,7 +185,7 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
 
   return (
     <div className="campus-viewport" data-focused={Boolean(focus)} data-simulation={Boolean(flood)}
-      role="group" aria-label="ผัง ม.ศรีปทุม บางเขน ด้านถนนพหลโยธิน ประตู A ทางเข้าใกล้อาคาร 2 และประตู B ทางออกอีกฝั่งของสระ">
+      role="group" aria-label="ผัง ม.ศรีปทุม บางเขน จุด A ใกล้อาคาร 2 จุด B ทางออกอีกฝั่งของสระ จุด C หน้าอาคาร 11 และ D หลังอาคาร 10">
       <div className="campus-tools">
         <button type="button" onClick={() => {
           if (!focus) onSelect(BUILDING_TWO);
@@ -178,6 +193,10 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
         }}>
           {focus ? <><ZoomOut size={16} /> ภาพรวม</> : <><ZoomIn size={16} /> ขยายประตู</>}
         </button>
+        {!focus && <>
+          <button type="button" onClick={() => zoomEntry("C", 11)}>C · หน้า 11</button>
+          <button type="button" onClick={() => zoomEntry("D", 10)}>D · หลัง 10</button>
+        </>}
         {(zoomed || focus === "pond") && (
           <button type="button" onClick={() => setFocus(zoomed ? "pond" : "gate")}>
             {zoomed ? "ขยายสระ" : "ประตู A และ B"}
@@ -193,17 +212,17 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
         <GateFlow view={view} flood={flood} gates={gates} />
         <SiteLayer view={view} draw={drawStructures} />
         <svg viewBox="0 0 2000 1140" aria-hidden="true" fill="none" strokeLinecap="round">
-          {flood && gates.map(({ code, point, active }) => visible(point) && (
-            <g key={code} transform={`translate(${point.join(" ")}) scale(${view.zoom})`}>
+          {flood && gates.map(({ code, point, active, enabled }) => showGate(code) && visible(point) && (
+            <g key={code} transform={`translate(${point.join(" ")}) scale(${view.zoom}) ${code === "D" ? "rotate(152.2)" : ""}`}>
               <path d="M-27 0H27" stroke="#17334e" strokeWidth="10" />
-              <path d="M-27 0H27" stroke="#ffce54" strokeWidth="6" strokeDasharray="7 6" />
+              <path d="M-27 0H27" stroke={enabled ? "#ffce54" : "#88949d"} strokeWidth="6" strokeDasharray="7 6" />
               {active && <g strokeLinejoin="round">
                 <path d="M4 21L0 0L-12 -23M-16 -6L-12 -23L5 -16" stroke="#075579" strokeWidth="11" />
                 <path d="M4 21L0 0L-12 -23M-16 -6L-12 -23L5 -16" stroke="#fff" strokeWidth="6" />
               </g>}
             </g>
           ))}
-          {flood && visible(sample) && (
+          {flood && !extra && visible(sample) && (
             <g stroke="#102f46">
               <path d={`M${mx} ${my} L${sx} ${sy}`} strokeWidth="7" />
               <path d={`M${mx} ${my} L${sx} ${sy}`} stroke="white" strokeWidth="3" />
@@ -215,20 +234,25 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
           <img src="/spu-logo.png" width="1113" height="666" alt="SPU" />
           <span>วิทยาเขตบางเขน</span>
         </div>}
+        {extra && plan && (
+          <span className="campus-roof-label" style={position(view.point(focus === "D" ? [1245,210] : [463,383]))}>
+            อาคาร {selected.id}
+          </span>
+        )}
         {focus === "pond" && <span className="campus-pond-title">สระน้ำพุ · ป้ายมหาวิทยาลัย</span>}
         {zoomed && flood && <>
           <span className="campus-spot parking" style={position(view.point(PARKING_TURN))}>ลาน 8/1 <span>{level(PARKING_TURN[2])} ม.</span></span>
           <span className="campus-spot pond" style={position(view.point(POND_TURN))}>เลียบสระ <span>{level(POND_TURN[2])} ม.</span></span>
           <span className="campus-spot exit" style={position(view.point(EXIT_GATE.inside))}>ถนนด้านใน B <span>{level(EXIT_GATE.insideMm)} ม.</span></span>
         </>}
-        {(!focus || zoomed) && gates.map(({ code, name, point, active, crest }) => (
-          <span key={code} className="campus-inlet" style={position(point)} data-gate={code} data-active={active}>
+        {gates.map(({ code, name, point, active, crestMm, enabled }) => showGate(code) && visible(point) && (
+          <span key={code} className="campus-inlet" style={position(point)} data-gate={code} data-active={active} data-enabled={enabled}>
             <b>{code}<span> {name}</span></b>
-            {zoomed && flood && <span>{level(crest)} ม.</span>}
+            {focus && flood && <span>{enabled ? level(crestMm) + " ม." : "ปิด"}</span>}
           </span>
         ))}
         {!focus && <span className="campus-bts">BTS บางบัว</span>}
-        {CAMPUS_POINTS.map(place => (!focus || (focus !== "pond" && place === selected)) && visible(marker(place)) && (
+        {CAMPUS_POINTS.map(place => (!focus || (!extra && focus !== "pond" && place === selected)) && visible(marker(place)) && (
           <button className="campus-marker" key={place.id} type="button" style={position(marker(place))}
             aria-label={flood ? `ดูจุดวัดใกล้อาคาร ${place.id}` : `ขยายอาคาร ${place.id}`} title={BUILDINGS[place.id][0]}
             aria-pressed={selected === place} onClick={() => select(place)}>
@@ -236,6 +260,12 @@ function CampusMap({ flood, selected, onSelect, paused, progress, focus, setFocu
           </button>
         ))}
       </div>
+      {extra && (
+        <span className="campus-road">
+          {focus === "C" ? "หน้าอาคาร 11 · พหลโยธิน" : "หลังอาคาร 10 · ซอยบางบัว"}
+          {flood && <b>{gates.find(g => g.code === focus).active ? "น้ำผ่าน" : "น้ำไม่ผ่าน"}</b>}
+        </span>
+      )}
       {(!focus || zoomed) && (
         <span className="campus-road">
           ถนนพหลโยธิน
@@ -310,7 +340,7 @@ export function LiveCampus({ station }) {
       {levels ? (
         <>
           <p className="body-text">ระดับน้ำคลอง {station.waterLevel.toFixed(2)} และ{station.bankLabel} {station.bank.toFixed(2)} ม.รทก. · {formatDate(station.measuredAt)} น.</p>
-          <p className="panel-note">ประตู A อยู่ข้างอาคาร 2 และประตู B อยู่ที่ทางออกอีกฝั่งของสระ ขณะนี้ยังไม่มีค่าระดับน้ำที่ประตู จึงใช้ค่าจากคลองยืนยันสภาพน้ำท่วมในมหาวิทยาลัยไม่ได้</p>
+          <p className="panel-note">A ข้างอาคาร 2 · B ทางออกข้างสระ · C หน้าอาคาร 11 · D หลังอาคาร 10 ยังไม่มีค่าตรวจวัดน้ำที่ทางเข้า จึงใช้ค่าจากคลองยืนยันน้ำท่วมในมหาวิทยาลัยไม่ได้</p>
           <CampusScene />
         </>
       ) : (

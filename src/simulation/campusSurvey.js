@@ -11,6 +11,31 @@ export const EXIT_GATE = {
   roadMm: 1022, crestMm: 1323, insideMm: 1208,
   street: [1602, 1279], inlet: [1639, 1190], inside: [1641, 1126],
 };
+// C and D use nearby *road* spots as provisional entry elevations. The sheet
+// gives no exterior road reading at either opening. Use A as the test datum.
+export const BUILDING_11_GATE = {
+  crestMm: 1524, insideMm: 1549,
+  street: [308, 543], inlet: [338, 486], inside: [314, 458], reference: [382, 504],
+};
+export const BUILDING_10_GATE = {
+  crestMm: 1193, insideMm: 1193,
+  street: [1350, 84], inlet: [1350, 105], inside: [1349, 126], reference: [1349, 126],
+};
+export const GATES = [
+  { code: "A", name: "ทางเข้า", site: FRONT_GATE, field: "riseMm" },
+  { code: "B", name: "ทางออก", site: EXIT_GATE, field: "exitRiseMm" },
+  { code: "C", name: "หน้าอาคาร 11", site: BUILDING_11_GATE, field: "front11RiseMm" },
+  { code: "D", name: "หลังอาคาร 10", site: BUILDING_10_GATE, field: "rear10RiseMm" },
+];
+export function gateSettings(input = {}) {
+  return GATES.map(({ code, name, site, field }) => {
+    const datum = site.roadMm ?? FRONT_GATE.roadMm;
+    const riseMm = input[field] ?? (site.crestMm - datum);
+    const crestMm = datum + riseMm;
+    return { code, name, site, field, riseMm, crestMm,
+      thresholdMm: crestMm - FRONT_GATE.roadMm, enabled: !input.excluded?.includes(code) };
+  });
+}
 export const GATE_RISE_MM = FRONT_GATE.crestMm - FRONT_GATE.roadMm;
 export const EXIT_RISE_MM = EXIT_GATE.crestMm - EXIT_GATE.roadMm;
 export const MAX_STREET_MM = 1000;
@@ -49,6 +74,10 @@ export const ROAD_LINES = [
     [871,310,1567], [900,384,1632], [898,437,1615], [897,480,1645]],
   [[302,398,1605], [314,458,1549], [382,504,1524], [492,497,1580], [591,501,1650],
     [669,503,1695], [733,504,1680], [803,506,1642], [870,507,1640]],
+  // Rear lane behind 10 on Soi Bang Bua, climbing towards the internal road.
+  [[1115,117,1450], [1172,113,1300], [1233,116,1280], [1307,118,1250], [1349,126,1193], [1424,121,1240],
+    [1518,121,1280], [1608,116,1263]],
+  [[1349,126,1193], [1343,275,1478], [1345,354,1545]],
 ];
 
 const samples = [
@@ -65,9 +94,6 @@ const samples = [
   // ambiguous 0.473/0.518 spots, the 0.047 pond bottom and the BM benchmark.
   [1157,378,1486], [1203,378,1424], [1249,378,1543],
   [1157,332,1530], [1206,332,1526], [1255,332,1519],
-  [1345,354,1545], [1343,275,1478], [1349,126,1193],
-  [1115,117,1450], [1172,113,1300], [1233,116,1280], [1307,118,1250],
-  [1424,121,1240], [1518,121,1280], [1608,116,1263],
   [1614,190,1239], [1623,366,1225], [1661,330,1225], [1703,364,1225], [1722,318,1290],
 ];
 

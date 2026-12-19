@@ -137,11 +137,11 @@ function usePrintReport() {
   return { print, portal: document && createPortal(document, window.document.body) };
 }
 
-function LineSection({ broadcastEnabled }) {
-  const [scenario, setScenario] = useState("live");
+function LineSection({ broadcastEnabled, standalone }) {
+  const [scenario, setScenario] = useState(standalone ? "warning" : "live");
   const queryClient = useQueryClient();
   const preview = useQuery({
-    queryKey: ["admin", "preview", scenario],
+    queryKey: ["admin", "preview", scenario, standalone],
     queryFn: ({ signal }) => adminJson(adminUrl("preview", { scenario }), { signal }),
     gcTime: 0,
     retry: false,
@@ -180,7 +180,7 @@ function LineSection({ broadcastEnabled }) {
                 <div><dt>{live ? "ค่าที่จะส่ง" : "สถานการณ์"}</dt><dd>{card.label}</dd></div>
                 <div><dt>ผู้รับ</dt><dd>เพื่อนทั้งหมดของ LINE OA ที่รับข้อความได้</dd></div>
               </dl>
-              <p className="panel-note">{live ? "ถ้าค่าสถานีเปลี่ยน ระบบจะหยุดให้ตรวจตัวอย่างใหม่" : "เมื่อยืนยัน เพื่อนจะได้รับการ์ดทดสอบจริง"}</p>
+              <p className="panel-note">{live ? "ถ้าค่าสถานีเปลี่ยน ระบบจะหยุดให้ตรวจตัวอย่างใหม่" : "เมื่อยืนยัน เพื่อนจะได้รับการ์ดทดสอบจริง"} การส่งใช้โควตา LINE OA</p>
               {ready ? (
                 <BroadcastConfirmation
                   key={card.previewId}
@@ -190,11 +190,14 @@ function LineSection({ broadcastEnabled }) {
                   operationId={card.operationId}
                   expires={card.expires}
                   endpoint={adminUrl("broadcast")}
-                  onAccepted={() => queryClient.invalidateQueries({ queryKey: ["admin", "events"] })}
+                  onAccepted={standalone ? undefined : () => queryClient.invalidateQueries({ queryKey: ["admin", "events"] })}
                 />
               ) : <p role="status" className="data-notice">{card.deliveryConfigured
                 ? "ผู้ดูแลพักการส่ง Broadcast อยู่" : "ดูตัวอย่างได้เท่านั้น เซิร์ฟเวอร์ยังไม่ได้เปิดส่งการ์ดประเภทนี้"}</p>}
-              <Link className="text-link" to="/admin?tab=events">ตรวจประวัติส่ง LINE</Link>
+              {standalone
+                ? <p className="panel-note">บัญชีนี้ไม่มีประวัติการส่งในฐานข้อมูล กรุณาเก็บเลขคำขอหลังส่ง</p>
+                : <Link className="text-link" to="/admin?tab=events">ตรวจประวัติส่ง LINE</Link>}
+              {!live && <Link className="text-link" to="/simulation/line">กำหนดค่าทดสอบเองใน LINE API</Link>}
             </section>
           </div>
         ) : <EmptyState error title="ไม่มีตัวอย่างการ์ด" retry={() => preview.refetch()} />}
@@ -503,29 +506,31 @@ function PresentationLogin() {
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
-    const input = event.currentTarget.elements.password;
+    const { username, password } = event.currentTarget.elements;
     setBusy(true);
     setMessage("");
     try {
-      await loginSimulation(client, input.value);
-      navigate("/simulation", { replace: true });
+      await loginSimulation(client, username.value, password.value);
+      navigate("/admin?tab=line", { replace: true });
     } catch (error) {
-      setMessage(error.status === 401 ? "รหัสผ่านไม่ถูกต้อง กรุณาลองอีกครั้ง"
+      setMessage(error.status === 401 ? "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง กรุณาลองอีกครั้ง"
         : error.status === 429 ? "ลองหลายครั้งเกินไป กรุณารอ 1 นาที" : "เข้าสู่ระบบไม่ได้ กรุณาลองอีกครั้ง");
     } finally {
-      input.value = "";
+      password.value = "";
       setBusy(false);
     }
   }
 
   return (
-    <Panel className="admin-sign-in" title="ระบบสาธิตและ Debug">
-      <p>ทดสอบเว็บไซต์ด้วยค่าจำลองสำหรับผู้พัฒนาและผู้นำเสนอ ใช้งานได้ 2 ชั่วโมง</p>
+    <Panel className="admin-sign-in" title="เข้าสู่ระบบผู้ดูแล">
+      <p>ส่ง LINE และจำลองน้ำท่วมตามสิทธิ์บัญชี · ใช้งานได้ 2 ชั่วโมง</p>
       <form className="admin-presentation" method="post" onSubmit={submit}>
-        <label htmlFor="presentation-pass">รหัสผู้ดูแลหน้าจำลอง</label>
+        <label htmlFor="presentation-user">ชื่อผู้ใช้</label>
+        <input name="username" id="presentation-user" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={128} disabled={busy} />
+        <label htmlFor="presentation-pass">รหัสผ่าน</label>
         <input type="password" name="password" id="presentation-pass" autoComplete="current-password" required maxLength={256} disabled={busy} />
         {message && <p className="admin-error" role="alert">{message}</p>}
-        <Button type="submit" variant="primary" disabled={busy}>{busy ? "กำลังตรวจสอบ…" : "เข้าสู่หน้าจำลอง"}</Button>
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? "กำลังตรวจสอบ…" : "เข้าสู่ระบบ"}</Button>
       </form>
     </Panel>
   );
@@ -538,7 +543,10 @@ export default function AdminPage() {
   const queryClient = useQueryClient();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const sectionList = sections.filter((section) => !section.roles || section.roles.includes(user?.role));
+  const standalone = !user && presenter;
+  const canSendLine = standalone && simulationSession.data?.canSendLine === true;
+  const sectionList = sections.filter((section) => standalone ? section.id === "line"
+    : !section.roles || section.roles.includes(user?.role));
   const activeSection = sectionList.find((section) => section.id === params.get("tab")) ?? sectionList[0];
 
   async function logout() {
@@ -562,12 +570,6 @@ export default function AdminPage() {
         {user && <span>{user.email} · {roleLabels[user.role]}</span>}
       </PageHeading>
       {logoutError && <p className="admin-error" role="alert">{logoutError}</p>}
-      {!user && presenter && (
-        <Panel className="admin-sign-in" title="ผู้ดูแลหน้าจำลอง">
-          <p>ทดสอบค่าของสถานี ดูผังน้ำท่วม และดูตัวอย่าง LINE ได้ สิทธิ์นำเสนออย่างเดียวส่งข้อความจริงไม่ได้</p>
-          <Link className="button button-primary" to="/simulation">ระบบสาธิตและ Debug</Link>
-        </Panel>
-      )}
       {!user && hasPassword && !presenter && <PresentationLogin />}
       {simulationSession.isError && !user && <RequestNotice query={simulationSession} loading="กำลังตรวจสอบสิทธิ์หน้าจำลอง" />}
       {hasPassword && session.error?.status === 503 ? null : session.isError && [404, 503].includes(session.error.status) ? (
@@ -577,14 +579,14 @@ export default function AdminPage() {
           <Button onClick={() => session.refetch()}>ตรวจอีกครั้ง</Button>
         </Panel>
       ) : <RequestNotice query={session} loading="กำลังตรวจสอบสิทธิ์" />}
-      {session.isSuccess && !user && (
+      {session.isSuccess && session.data?.googleEnabled !== false && !user && (
         <Panel className="admin-sign-in" title="เข้าสู่ระบบผู้ดูแล">
           <p>ใช้บัญชี Google ที่ได้รับอนุญาตจาก BimClub</p>
           {signInErrors[params.get("auth")] && <p className="admin-error" role="alert">{signInErrors[params.get("auth")]}</p>}
           <form action={adminUrl("login")} method="post"><Button type="submit" variant="primary">เข้าสู่ระบบด้วย Google</Button></form>
         </Panel>
       )}
-      {user && (
+      {(user || standalone) && (
         <>
           <nav className="admin-tabs" aria-label="หน้าจัดการ BimClub">
             {sectionList.map(({ icon, id, label }) => {
@@ -597,7 +599,12 @@ export default function AdminPage() {
             })}
             <Link to="/simulation"><FlaskConical size={18} aria-hidden="true" /> ระบบสาธิตและ Debug</Link>
           </nav>
-          {activeSection.id === "line" && <LineSection broadcastEnabled={session.data.broadcastEnabled} />}
+          {activeSection.id === "line" && (standalone && !canSendLine ? (
+            <Panel title="ส่งการ์ด LINE">
+              <p>บัญชีนี้ดูตัวอย่างได้ การส่งจริงต้องใช้บัญชีที่ได้รับสิทธิ์ส่ง LINE</p>
+              <Link className="text-link" to="/simulation/line">ดูตัวอย่างการ์ด LINE</Link>
+            </Panel>
+          ) : <LineSection standalone={standalone} broadcastEnabled={canSendLine || session.data?.broadcastEnabled} />)}
           {activeSection.id === "events" && <EventsSection />}
           {activeSection.id === "measurements" && <MeasurementsSection />}
           {activeSection.id === "members" && <><MembersSection user={user} /><LineSettings /></>}

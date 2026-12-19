@@ -7,10 +7,11 @@ import { createAdminApi } from "../server/admin/api.js";
 
 const origin = "https://example.org";
 const password = randomBytes(15).toString("base64url");
+const username = randomBytes(8).toString("hex");
 const salt = randomBytes(16).toString("hex");
 const env = {
   SIMULATION_ORIGIN: origin,
-  SIMULATION_PASSWORD_HASH: `scrypt:${salt}:${scryptSync(password, salt, 64).toString("hex")}`,
+  SIMULATION_PASSWORD_HASH: `scrypt-v2:${salt}:${scryptSync(JSON.stringify([username, password]), salt, 64).toString("hex")}`,
   SIMULATION_SESSION_SECRET: randomBytes(32).toString("hex"),
 };
 
@@ -39,10 +40,12 @@ test("รหัสนำเสนอเข้าได้เฉพาะหน�
   const api = createOverflowSimulationApi({ env, now: () => now });
   assert.deepEqual((await send(api, session)).data, { configured: true, authenticated: false });
   assert.equal((await send(api, endpoint)).status, 401);
-  assert.equal((await send(api, login, { body: { password }, headers: { origin: "https://other.example" } })).status, 403);
-  assert.equal((await send(api, login, { body: { password, extra: true } })).status, 400);
-  assert.equal((await send(api, login, { body: { password: "x".repeat(3000) } })).status, 400);
-  const signedIn = await send(api, login, { body: { password } });
+  assert.equal((await send(api, login, { body: { username, password }, headers: { origin: "https://other.example" } })).status, 403);
+  assert.equal((await send(api, login, { body: { username, password, extra: true } })).status, 400);
+  assert.equal((await send(api, login, { body: { username, password: "x".repeat(3000) } })).status, 400);
+  assert.equal((await send(api, login, { body: { password } })).status, 400);
+  assert.equal((await send(api, login, { body: { username: "incorrect", password } })).status, 401);
+  const signedIn = await send(api, login, { body: { username, password } });
   assert.equal(signedIn.status, 200);
   assert.deepEqual(signedIn.data, { authenticated: true });
   const header = signedIn.headers["Set-Cookie"];
@@ -66,12 +69,28 @@ test("รหัสผิดซ้ำจำกัดจำนวนครั้�
   let now = Date.now();
   const api = createOverflowSimulationApi({ env, now: () => now });
   for (let i = 0; i < 5; i++) {
-    assert.equal((await send(api, login, { body: { password: "invalid" } })).status, 401);
+    assert.equal((await send(api, login, { body: { username, password: "invalid" } })).status, 401);
   }
-  assert.equal((await send(api, login, { body: { password } })).status, 429);
+  assert.equal((await send(api, login, { body: { username, password } })).status, 429);
   now += 60000;
-  assert.equal((await send(api, login, { body: { password } })).status, 200);
+  assert.equal((await send(api, login, { body: { username, password } })).status, 200);
   const disabled = createOverflowSimulationApi({ env: { SIMULATION_ORIGIN: origin } });
-  assert.equal((await send(disabled, login, { body: { password } })).status, 503);
+  assert.equal((await send(disabled, login, { body: { username, password } })).status, 503);
   assert.deepEqual((await send(disabled, session)).data, { configured: false, authenticated: false });
+});
+
+test("บัญชีเดี่ยวส่ง LINE ได้เมื่อเปิดสิทธิ์แยกและปิดโหมด Google เท่านั้น การเปลี่ยนสิทธิ์ต้องล็อกอินใหม่", async () => {
+  const access = { ...env, SIMULATION_LINE_ENABLED: "true" };
+  const api = createOverflowSimulationApi({ env: access });
+  const signed = await send(api, login, { body: { username, password } });
+  const cookie = signed.headers["Set-Cookie"].split(";")[0];
+  assert.equal(signed.data.canSendLine, true);
+  assert.equal((await send(api, session, { cookie })).data.canSendLine, true);
+  for (const config of [env, { ...access, ADMIN_REQUIRE_LOGIN: "true" }]) {
+    const restricted = createOverflowSimulationApi({ env: config });
+    assert.equal((await send(restricted, session, { cookie })).data.authenticated, false);
+    assert.equal((await send(restricted, login, { body: { username, password } })).data.canSendLine, undefined);
+  }
+  const legacy = createOverflowSimulationApi({ env: { ...env, SIMULATION_PASSWORD_HASH: env.SIMULATION_PASSWORD_HASH.replace("scrypt-v2:", "scrypt:") } });
+  assert.equal((await send(legacy, session)).data.configured, false);
 });

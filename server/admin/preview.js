@@ -25,6 +25,12 @@ export async function buildAdminPreview(scenario, env, getWater, now) {
     const sample = await buildSimulationTestFlex(scenario, env);
     if (!sample) return null;
     const { flexMessage, step } = sample;
+    // OA recipients do not have access to the administrator's simulation.
+    const action = flexMessage.contents.footer?.contents[0]?.action;
+    if (action?.uri) {
+      action.label = "ดูระดับน้ำจริง";
+      action.uri = new URL("/water", action.uri).href;
+    }
     return { scenario, label: step.label, flexMessage, previewId: linePreviewId(flexMessage) };
   }
 

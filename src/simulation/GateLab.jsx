@@ -5,7 +5,7 @@ import { canalRoute } from "./canalRoute";
 import { CampusScene } from "./CampusScene";
 import { GateProfile } from "./GateProfile";
 import { campusFlood, parseStreetMm } from "./campusFlood";
-import { EXIT_GATE, EXIT_RISE_MM, FRONT_GATE, GATE_RISE_MM, MAX_STREET_MM } from "./campusSurvey";
+import { FRONT_GATE, gateSettings, MAX_STREET_MM } from "./campusSurvey";
 import "../pages/simulation.css";
 
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -32,39 +32,36 @@ function Playback({ active, progress, playing, seek, toggle }) {
   );
 }
 
-function GateCalibration({ riseMm, exitRiseMm, onApply }) {
+function GateCalibration({ gates, onApply }) {
   const [draft, setDraft] = useState({});
-  const a = draft.a ?? cm(riseMm);
-  const b = draft.b ?? cm(exitRiseMm);
-  const invalid = parseStreetMm(a) === null || parseStreetMm(b) === null;
-  function apply(rise, exitRise) {
+  const values = gates.map(g => ({ ...g, value: draft[g.field] ?? cm(g.riseMm) }));
+  const invalid = values.some(g => parseStreetMm(g.value) === null);
+  function apply(settings) {
     setDraft({});
-    onApply(rise, exitRise);
+    onApply(Object.fromEntries(settings.map(g => [g.field, g.riseMm])));
   }
   return (
     <details className="gate-calibration">
-      <summary>ปรับความสูงสันประตู A และ B</summary>
-      <form onSubmit={(e) => {
+      <summary>ปรับสันทางน้ำเข้า A–D</summary>
+      <form onSubmit={e => {
         e.preventDefault();
-        if (!invalid) apply(parseStreetMm(a), parseStreetMm(b));
+        if (!invalid) apply(values.map(g => ({ ...g, riseMm: parseStreetMm(g.value) })));
       }} noValidate>
-        <p className="flood-hint">วัดจากพื้นถนนหน้าประตูแต่ละจุดถึงยอดสัน ใช้เฉพาะการจำลอง</p>
+        <p className="flood-hint" id="rise-note">ระบุความสูงสันเทียบพื้นถนนหน้า A (1.021 ม.) ยกเว้น B เทียบพื้นหน้า B (1.022 ม.)</p>
         <div className="gate-rises">
-          {[["a", a, "rise"], ["b", b, "exit-rise"]].map(([key, value, id]) => (
-            <div key={key}>
-              <label htmlFor={id}>สัน {key.toUpperCase()} <span>(ซม.)</span></label>
-              <input id={id} type="number" inputMode="decimal" min="0" max="100" step="0.1" value={value}
-                onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+          {values.map(({ code, field, value }) => (
+            <div key={field}>
+              <label htmlFor={field}>สัน {code} <span>(ซม.)</span></label>
+              <input id={field} type="number" inputMode="decimal" min="0" max="100" step="0.1" value={value}
+                onChange={e => setDraft({ ...draft, [field]: e.target.value })}
                 aria-invalid={parseStreetMm(value) === null} aria-describedby="rise-note" />
             </div>
           ))}
         </div>
-        <p className="flood-hint" id="rise-note">{invalid
-          ? <span role="alert">กรอกทั้งสองค่า 0–100 ซม. ทศนิยมไม่เกิน 1 ตำแหน่ง</span>
-          : "พื้นถนน A 1.021 ม. และ B 1.022 ม."}</p>
+        {invalid && <p className="flood-hint"><span role="alert">กรอก 0–100 ซม. ทศนิยมไม่เกิน 1 ตำแหน่ง</span></p>}
         <div className="flood-sync">
           <Button type="submit" variant="primary" disabled={invalid}>ใช้ค่าสัน</Button>
-          <Button onClick={() => apply(GATE_RISE_MM, EXIT_RISE_MM)}><RotateCcw size={16} /> คืนค่าจากแบบ</Button>
+          <Button onClick={() => apply(gateSettings())}><RotateCcw size={16} /> คืนค่าจากแบบ</Button>
         </div>
       </form>
     </details>
@@ -78,7 +75,7 @@ export function GateLab({ input, setInput }) {
   const draft = edit?.input === input ? edit.draft : null;
   const reduced = useSyncExternalStore(subscribe, reducedMotion);
   const route = useMemo(() => canalRoute(input), [input]);
-  const { riseMm, exitRiseMm } = input;
+  const { gates } = route;
   const { crestMm, exitCrestMm, duration, direct, targetMm } = route;
   const [play, setPlay] = useState(null);
   const current = play?.input === input ? play : null;
@@ -88,23 +85,16 @@ export function GateLab({ input, setInput }) {
   const paused = !playing || reduced;
   const { streetDepthMm, campusProgress, roadProgress } = route.frame(progress);
   const outsideMm = FRONT_GATE.roadMm + streetDepthMm;
-  const scale = { min: FRONT_GATE.insideMm, max: Math.max(FRONT_GATE.insideMm + 500, crestMm, exitCrestMm, FRONT_GATE.roadMm + targetMm) };
-  const model = useMemo(() => campusFlood(streetDepthMm, crestMm, exitCrestMm), [streetDepthMm, crestMm, exitCrestMm]);
+  const scale = { min: FRONT_GATE.insideMm, max: Math.max(...gates.map(g => Math.max(g.crestMm, g.site.insideMm)), FRONT_GATE.roadMm + targetMm) + 50 };
+  const model = useMemo(() => campusFlood(streetDepthMm, crestMm, exitCrestMm, input), [streetDepthMm, crestMm, exitCrestMm, input]);
   const flood = useMemo(() => ({ ...model.frame(campusProgress), roadProgress }), [model, campusProgress, roadProgress]);
-  const overtopped = [model.headMm > 0 && "A", model.exitHeadMm > 0 && "B"].filter(Boolean);
-  const exitThresholdMm = exitCrestMm - FRONT_GATE.roadMm;
+  const overtopped = model.gates.filter(g => g.active).map(g => g.code);
   const enteredMm = draft === null ? targetMm : parseStreetMm(draft);
   const pending = enteredMm !== targetMm;
-  // Preserve the original A + 10 cm demonstration, raising the water only
-  // when a custom exit crest requires more. Never label a dry inlet as wet.
-  const higher = Math.max(riseMm, exitThresholdMm);
-  const bothMm = higher >= MAX_STREET_MM ? null
-    : Math.min(MAX_STREET_MM, Math.max(riseMm + 100, higher + 10));
-  const presets = [
-    [0, "ถนนแห้ง"], [bothMm, "ล้น A และ B"],
-    [riseMm, "เสมอสัน A"], [riseMm + 10, "ล้น A 1 ซม."],
-    [exitThresholdMm, "เสมอสัน B"], [exitThresholdMm + 10, "ล้น B 1 ซม."],
-  ];
+  const highest = Math.max(...gates.map(g => g.thresholdMm));
+  const allMm = highest >= MAX_STREET_MM ? null : Math.min(MAX_STREET_MM, highest + 50);
+  const presets = [[0, "ถนนแห้ง"], [allMm, "ล้นทั้ง 4 จุด"],
+    ...gates.flatMap(g => [[g.thresholdMm, "เสมอสัน " + g.code, g], [g.thresholdMm + 10, "ล้น " + g.code + " 1 ซม.", g]])];
 
   useEffect(() => {
     const update = () => setExpanded(document.fullscreenElement === lab.current);
@@ -146,9 +136,9 @@ export function GateLab({ input, setInput }) {
   return (
     <section ref={lab} className="panel flood-lab" aria-label="แบบจำลองน้ำท่วม SPU">
       <header className="flood-lab-heading">
-        <h2><FlaskConical size={19} /> น้ำจากถนนพหลโยธิน · ประตู A และ B</h2>
+        <h2><FlaskConical size={19} /> ทางน้ำเข้ามหาวิทยาลัย 4 จุด</h2>
         <span className="flood-stage" data-wet={streetDepthMm > 0}>
-          <span role="status">{streetDepthMm === 0 ? "ถนนแห้ง" : overtopped.length ? "น้ำเข้าทาง " + overtopped.join(" และ ") : "ท่วมเฉพาะถนน"}</span>
+          <span role="status">{streetDepthMm === 0 ? "ถนนแห้ง" : overtopped.length ? "น้ำเข้าทาง " + overtopped.join(", ") : "ท่วมเฉพาะถนน"}</span>
           {streetDepthMm > 0 && ` · ผิวน้ำ ${(outsideMm / 1000).toFixed(3)} ม.`}
         </span>
         {document.fullscreenEnabled && (
@@ -169,6 +159,10 @@ export function GateLab({ input, setInput }) {
               seek={(value) => setPlay({ input, progress: value, playing: false })}
               toggle={() => setPlay({ input, progress: progress === 1 ? 0 : progress, playing: !playing })} />
           </CampusScene>
+          <div className="gate-profiles">
+            {gates.map(g => <GateProfile key={g.code} name={g.code + " · " + g.name} gate={g.site} enabled={g.enabled}
+              crestMm={g.crestMm} outsideMm={outsideMm} insideDepthMm={flood.depthAt(g.site.inside)} scale={scale} paused={paused} />)}
+          </div>
         </div>
         <div className="flood-controls">
           <div className="flood-source">
@@ -196,35 +190,39 @@ export function GateLab({ input, setInput }) {
             </div>
             <p id="street-note" className="flood-hint">
               {enteredMm === null ? <span role="alert">กรอก 0–100 ซม. ทศนิยมไม่เกิน 1 ตำแหน่ง</span>
-                : pending ? "กดจำลองถนนเพื่อใช้ค่าใหม่" : `A ล้นเมื่อเกิน ${cm(riseMm)} ซม. · B เมื่อเกิน ${cm(exitThresholdMm)} ซม.`}
+                : pending ? "กดจำลองถนนเพื่อใช้ค่าใหม่" : "เลื่อนปรับน้ำบนถนนได้ตั้งแต่ 0 ถึง 100 ซม."}
             </p>
           </form>
           <input className="flood-slider" aria-label="ปรับความลึกน้ำหน้าประตู A" type="range" min="0"
             max={MAX_STREET_MM} step="1" value={targetMm} aria-valuetext={cm(targetMm) + " ซม."}
             onChange={(e) => change({ roadMm: e.target.valueAsNumber }, false)} />
+          <fieldset className="gate-selection">
+            <legend>เลือกทางน้ำเข้า</legend>
+            {gates.map(g => <label key={g.code}>
+              <input type="checkbox" checked={g.enabled} onChange={() => change({
+                excluded: gates.filter(other => other === g ? g.enabled : !other.enabled).map(item => item.code)
+              }, false)} />
+              {g.code} · {g.name}
+              <span>{g.enabled ? "เกิน " + cm(g.thresholdMm) + " ซม." : "ปิด"}</span>
+            </label>)}
+          </fieldset>
+          <p className="flood-hint">เทียบความลึกที่ A โดยสมมติให้ซอยบางบัวหลังอาคาร 10 มีผิวน้ำเท่าถนนพหลโยธิน</p>
           <div className="flood-presets gate-presets">
-            {presets.map(([value, label]) => (
-              <Button key={label} aria-pressed={targetMm === value && !pending}
-                disabled={value === null || value > MAX_STREET_MM} onClick={() => change({ roadMm: value })}>{label}</Button>
+            {presets.map(([value, label, gate]) => (
+              <Button key={label} aria-pressed={targetMm === value && !pending && (gate ? gate.enabled : value === 0 || gates.every(g => g.enabled))}
+                disabled={value === null || value > MAX_STREET_MM || gate?.enabled === false}
+                onClick={() => change(!gate && value === allMm ? { roadMm: value, excluded: [] } : { roadMm: value })}>{label}</Button>
             ))}
           </div>
-          {bothMm === null && <p className="flood-hint">สันที่ตั้งไว้สูงเกินกว่าจะล้นทั้งสองประตูในช่วงจำลอง 0–100 ซม.</p>}
-          <div className="gate-profiles">
-            <GateProfile name="A · ทางเข้า" gate={FRONT_GATE} crestMm={crestMm} outsideMm={outsideMm}
-              insideDepthMm={flood.depthAt(FRONT_GATE.inside)} scale={scale} paused={paused} />
-            <GateProfile name="B · ทางออก" gate={EXIT_GATE} crestMm={exitCrestMm} outsideMm={outsideMm}
-              insideDepthMm={flood.depthAt(EXIT_GATE.inside)} scale={scale} paused={paused} />
-          </div>
-          <GateCalibration riseMm={riseMm} exitRiseMm={exitRiseMm}
-            onApply={(a, b) => change({ riseMm: a, exitRiseMm: b })} />
+          {allMm === null && <p className="flood-hint">สันที่ตั้งไว้สูงเกินกว่าจะล้นทุกจุดในช่วงจำลอง 0–100 ซม.</p>}
+          <GateCalibration gates={gates} onApply={change} />
           <dl className="flood-results">
             <div><dt>พื้นที่มีน้ำโดยประมาณ</dt><dd>{amount.format(flood.area)} <small>ตร.ม.</small></dd></div>
             <div><dt>น้ำสะสมโดยประมาณ</dt><dd>{amount.format(flood.volume)} <small>ลบ.ม.</small></dd></div>
           </dl>
         </div>
       </div>
-      <p className="flood-limit">ความลึกถนนและน้ำในมหาวิทยาลัยเป็นค่าจำลอง สมมติผิวน้ำหน้าทั้งสองประตูเท่ากัน {riseMm === GATE_RISE_MM && exitRiseMm === EXIT_RISE_MM
-        ? "ใช้จุดระดับในแบบแทนยอดสันที่ยังไม่ได้วัดยืนยัน" : "ใช้ค่าสันที่ปรับเอง"} ภาพแสดงลำดับการไหลโดยไม่คิดการระบายน้ำหรือเวลาจริง</p>
+      <p className="flood-limit">สันทางน้ำเข้าใช้{gates.some(g => g.crestMm !== g.site.crestMm) ? "ค่าที่ปรับเอง" : "จุดระดับถนนในแปลนแทนสันที่ยังไม่ได้วัดยืนยัน"} ภาพแสดงลำดับการไหลโดยไม่คิดการระบายน้ำหรือเวลาจริง การปิดจุดใดจะหยุดน้ำจากภายนอกที่จุดนั้น น้ำจากจุดอื่นยังไหลถึงด้านในได้</p>
     </section>
   );
 }

@@ -36,6 +36,12 @@ export function camera(plan, focus) {
     zoom = pond ? 5.5 : 2.4;
     tx = FRAME.width / 2 - zoom * cx;
     ty = FRAME.height * (pond ? 0.55 : 0.58) - zoom * cy;
+  } else if (focus === "C" || focus === "D") {
+    const rear = focus === "D";
+    const [cx, cy] = raw(rear ? [1330, 176] : [404, 418]);
+    zoom = rear ? 3.5 : 3.25;
+    tx = FRAME.width / 2 - zoom * cx;
+    ty = FRAME.height * .53 - zoom * cy;
   } else if (focus) {
     // Fit the base, lifted roof and outdoor sample in both camera angles.
     const corners = FOOTPRINTS[focus.id].flatMap(p => [raw(p),raw(p,BUILDINGS[focus.id][1])]);

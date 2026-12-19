@@ -1,16 +1,17 @@
+import { FRONT_GATE } from "./campusSurvey";
 import { useId } from "react";
 import "./gate-profile.css";
 
-export function GateProfile({ name, gate, crestMm, outsideMm, insideDepthMm, scale, paused }) {
+export function GateProfile({ name, gate, crestMm, outsideMm, insideDepthMm, scale, paused, enabled }) {
   const id = useId();
-  const { roadMm, insideMm } = gate;
+  const { roadMm = FRONT_GATE.roadMm, insideMm } = gate;
   const head = outsideMm - crestMm;
-  const overflow = head > 0;
+  const overflow = enabled && head > 0;
   const inside = insideMm + insideDepthMm;
-  const status = outsideMm <= roadMm ? "ถนนแห้ง" : head === 0 ? "เสมอสัน" :
+  const status = !enabled ? "ปิดทางเข้า" : outsideMm <= roadMm ? "ถนนแห้ง" : head === 0 ? "เสมอสัน" :
     `${overflow ? "ล้น" : "ต่ำกว่าสัน"} ${(Math.abs(head) / 10).toFixed(1)} ซม.`;
 
-  // Both diagrams share an elevation scale, including B's higher inner road.
+  // Use a common scale. At C and D the external grade is unknown.
   const y = (level) => 70 - (level - scale.min) * 54 / (scale.max - scale.min);
   const road = y(roadMm);
   const crest = y(crestMm);
@@ -20,7 +21,7 @@ export function GateProfile({ name, gate, crestMm, outsideMm, insideDepthMm, sca
   const innerSurface = y(Math.min(outsideMm, inside));
   const water = `M0 ${y(outsideMm)}H150` + (overflow
     ? ` C182 ${y(outsideMm)} 186 ${innerSurface} 218 ${innerSurface} H300` : "");
-  const points = [["ถนนพหลโยธิน", roadMm], ["สันสมมติ", crestMm], ["ถนนด้านใน", insideMm]];
+  const points = [[gate.roadMm ? "ถนนพหลโยธิน" : "ฐานอ้างอิง A", roadMm], ["สันสมมติ", crestMm], ["ถนนด้านใน", insideMm]];
 
   return (
     <figure className="gate-profile" aria-label={name} data-overflow={overflow} data-paused={paused}>
@@ -43,6 +44,7 @@ export function GateProfile({ name, gate, crestMm, outsideMm, insideDepthMm, sca
           <path d={`M150 ${y(inside)}H300V80H150Z`} fill={`url(#${id}-water)`} stroke="#08739c" strokeWidth="1.6" />
         )}
         <path d={`${ground} V80 H0Z`} fill={`url(#${id}-soil)`} />
+        {!enabled && <path d="M150 2V73" stroke="#303e48" strokeWidth="8" />}
         <path d={ground} fill="none" stroke="#454952" strokeWidth="4" />
         <path d={`M0 ${crest}H300`} stroke="#7d4418" strokeWidth="1.4" strokeDasharray="5 4" />
         {points.map(([name, level], index) => (

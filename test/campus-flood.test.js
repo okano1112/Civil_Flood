@@ -4,10 +4,12 @@ import {
   CAMPUS, CAMPUS_POINTS, CELL_M2, campusFlood, parseLevelCm, parseStreetMm, stationLevels,
 } from "../src/simulation/campusFlood.js";
 import {
-  EXIT_GATE, EXIT_RISE_MM, FLOORS_MM, FRONT_GATE, GATE_RISE_MM, PARKING_TURN, POND_TURN, SPOTS,
+  BUILDING_11_GATE, BUILDING_10_GATE, EXIT_GATE, EXIT_RISE_MM, FLOORS_MM, FRONT_GATE, GATE_RISE_MM, PARKING_TURN, POND_TURN, SPOTS,
 } from "../src/simulation/campusSurvey.js";
 import { FOOTPRINTS } from "../src/simulation/campusPlan.js";
 
+// Isolate the original Phahonyothin gates when testing their crest boundaries.
+const originalGates = (street, a, b) => campusFlood(street, a, b, { excluded: ["C", "D"] });
 const station = {
   dataStatus: "fresh", online: true, bank: 0.8, waterLevel: 0.95, unit: "m", verticalDatum: "MSL",
 };
@@ -70,7 +72,7 @@ test("ผังและชั้นน้ำอิงกระดาษ A3 ม�
 test("น้ำต้องสูงเกินสันประตูหน้าใกล้อาคาร 2 จึงไหลเข้า แม้ถนนด้านในต่ำกว่า", () => {
   assert.equal(GATE_RISE_MM, 248);
   for (const level of [0, 247, 248]) {
-    const result = campusFlood(level).frame();
+    const result = originalGates(level).frame();
     assert.equal(result.area, 0);
     assert.equal(result.volume, 0);
     assert.equal(result.depthAt(CAMPUS.inlet), 0);
@@ -83,7 +85,7 @@ test("น้ำต้องสูงเกินสันประตูหน�
   assert.equal(trial.frame().groundAt(FRONT_GATE.inlet), 1269);
   assert.equal(trial.frame().groundAt(FRONT_GATE.inside), 907);
   assert.equal(trial.frame().depthAt(FRONT_GATE.inside), 1270 - 907);
-  assert.equal(campusFlood(249, 1270).frame().cells, 0);
+  assert.equal(originalGates(249, 1270).frame().cells, 0);
   assert.equal(campusFlood(250, 1270).frame().depthAt(CAMPUS.inlet), 1);
 });
 
@@ -109,7 +111,7 @@ test("ปรับสันประตูแยกกันได้ และ�
   const both = campusFlood(348);
   const onlyB = campusFlood(348, 1490, 1323);
   const onlyA = campusFlood(348, 1269, 1369);
-  assert.equal(campusFlood(348, 1490, 1369).frame().cells, 0);
+  assert.equal(originalGates(348, 1490, 1369).frame().cells, 0);
   assert.equal(campusFlood(348, 1490, 1368).frame(0).depthAt(EXIT_GATE.inlet), 1);
   for (const [trial, a, b] of [[both, 1269, 1323], [onlyB, 1490, 1323], [onlyA, 1269, 1369]]) {
     const initial = trial.frame(0);
@@ -161,12 +163,14 @@ test("น้ำผ่านถนนด้านในแล้วถึงจ�
 });
 
 test("น้ำเริ่มจากประตูที่ล้นเท่านั้น ไหลต่อเนื่องสี่ทิศและไม่บวกพื้นที่หรือปริมาตรซ้ำเมื่อบรรจบกัน", () => {
-  for (const [street, a = 1269, b = 1323] of [[249], [300], [348], [348, 1490], [348, 1269, 1450], [1000]]) {
+  for (const [street, a = 1269, b = 1323] of [[249], [300], [348], [348, 1490], [348, 1269, 1450], [504], [550], [1000]]) {
     const trial = campusFlood(street, a, b);
     const surface = 1021 + street;
     const gates = [];
     if (surface > a) gates.push(FRONT_GATE);
     if (surface > b) gates.push(EXIT_GATE);
+    if (surface > BUILDING_11_GATE.crestMm) gates.push(BUILDING_11_GATE);
+    if (surface > BUILDING_10_GATE.crestMm) gates.push(BUILDING_10_GATE);
     let lastVolume = 0;
     for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
       const flood = trial.frame(progress);
@@ -203,4 +207,31 @@ test("น้ำเริ่มจากประตูที่ล้นเท�
       }
     }
   }
+});
+
+test("C หน้า 11 และ D หลัง 10 ใช้จุดถนนในแปลนและเปิดเฉพาะเมื่อสูงกว่าสัน", () => {
+  for (const [code, site, crest, threshold] of [["C", BUILDING_11_GATE, 1524, 503], ["D", BUILDING_10_GATE, 1193, 172]]) {
+    const excluded = ["A", "B", "C", "D"].filter(c => c !== code);
+    const run = depth => campusFlood(depth, 1269, 1323, { excluded });
+    assert.equal(run(threshold).frame().cells, 0);
+    const model = run(threshold + 1);
+    const start = model.frame(0);
+    assert.equal(start.cells, 1);
+    assert.equal(start.groundAt(site.reference), crest);
+    assert.equal(start.groundAt(site.inlet), crest);
+    assert.equal(start.depthAt(site.inlet), 1);
+    assert.equal(start.groundAt(site.street), 0);
+    assert.equal(model.frame().depthAt(site.inside), Math.max(0, crest + 1 - site.insideMm));
+    assert.ok(run(550).frame().depthAt(site.inside) > 0);
+    assert.deepEqual(model.gates.filter(g => g.active).map(g => g.code), [code]);
+  }
+});
+
+test("ปรับสัน C D และปิดทางน้ำเข้าทุกจุดได้โดยไม่เปลี่ยนระดับในแบบ", () => {
+  const changed = { front11RiseMm: 220, rear10RiseMm: 450 };
+  assert.deepEqual(campusFlood(230, 1269, 1323, changed).gates.filter(g => g.active).map(g => g.code), ["C"]);
+  assert.equal(campusFlood(600, 1269, 1323, { excluded: ["A", "B", "C", "D"] }).frame().cells, 0);
+  assert.equal(campusFlood(250, 1269, 1323, { rear10RiseMm: -1 }), null);
+  assert.equal(campusFlood(250, 1269, 1323, { front11RiseMm: 1001 }), null);
+  assert.deepEqual(campusFlood(230).gates.filter(g => g.active).map(g => g.code), ["D"]);
 });
