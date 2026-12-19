@@ -181,7 +181,7 @@ export function WaterProfile({ station, sceneRain, rainfall, now }) {
   const profile = buildWaterProfile(station);
   if (!profile) return <EmptyState title="ไม่มีระดับน้ำสำหรับแสดงภาพ" />;
 
-  const stations = rainfall.filter(({ dataStatus }) => dataStatus === "fresh");
+  const stations = rainfall.filter(item => item.dataStatus === "fresh" && !!item.simulated === !!station.simulated);
   const testGauge = stations.find(item => item.simulated && Number.isFinite(item.hour1));
   const hourlyRain = getProfileRain({ data: { value: { stations: testGauge ? [testGauge] : stations } } },
     station, testGauge?.measuredAt ?? now);

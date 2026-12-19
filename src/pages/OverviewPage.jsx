@@ -1,5 +1,5 @@
 import { ChartNoAxesCombined } from "lucide-react";
-import { useMonitoringPath } from "@/simulation/DebugContext";
+import { useDebug, useMonitoringPath } from "@/simulation/DebugContext";
 import { Link } from "react-router-dom";
 import { CAMPUS, MONITORING } from "@/config";
 import { HistoryPanel } from "@/components/HistoryPanel";
@@ -31,6 +31,7 @@ function NearbyConditions({ snapshot }) {
 
 export function OverviewPage() {
   const path = useMonitoringPath();
+  const debug = useDebug();
   const { query, snapshot } = useDashboard();
   const station = snapshot?.water;
   const stationId = MONITORING.primaryStationId;
@@ -38,7 +39,7 @@ export function OverviewPage() {
 
   return (
     <div className="page-stack">
-      <PageHeading title="ภาพรวมระดับน้ำ">
+      <PageHeading title={debug ? "ภาพรวมระดับน้ำจำลอง" : "ภาพรวมระดับน้ำ"}>
         คลองบางบัว · มหาวิทยาลัยศรีปทุม วิทยาเขตบางเขน
       </PageHeading>
 
@@ -60,7 +61,7 @@ export function OverviewPage() {
           title="ระดับน้ำใน 24 ชั่วโมง"
           action={(
             <Link className="text-link" to={path(`/history?${search}`)}>
-              <ChartNoAxesCombined size={17} aria-hidden="true" /> ดูข้อมูลย้อนหลัง
+              <ChartNoAxesCombined size={17} aria-hidden="true" /> {debug ? "ดูประวัติจำลอง" : "ดูข้อมูลย้อนหลัง"}
             </Link>
           )}
         />

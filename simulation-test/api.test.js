@@ -35,8 +35,9 @@ test("simulation workflow uses the real water classification and alert engine in
   assert.deepEqual(steps.map((step) => step.lineStatus), ["idle", "accepted", "accepted", "idle", "accepted"]);
   assert.deepEqual(steps.map((step) => step.lineEvent), [null, "warning", "critical", null, "recovery"]);
   assert.deepEqual(steps.map((step) => step.messages.length), [0, 1, 1, 0, 1]);
-  assert.match(steps[1].messages[0], /เหตุผล: ระดับน้ำสูงกว่าเกณฑ์เฝ้าระวัง 0\.80 ม\.รทก\. อยู่ 0\.10 ม\./);
-  assert.match(steps[2].messages[0], /เหตุผล: ระดับน้ำสูงกว่าเกณฑ์วิกฤต 1\.00 ม\.รทก\. อยู่ 0\.15 ม\./);
+  assert.ok(steps.every((step) => step.warningLevel === 0.70 && step.criticalLevel === 0.80 && step.bankLevel === 0.80));
+  assert.match(steps[1].messages[0], /เหตุผล: ระดับน้ำแตะเกณฑ์เฝ้าระวัง 0\.70 ม\.รทก\./);
+  assert.match(steps[2].messages[0], /เหตุผล: ระดับน้ำสูงกว่าเกณฑ์วิกฤต 0\.80 ม\.รทก\. อยู่ 0\.15 ม\./);
 });
 
 test("daily report captures normal canal water and the Bangkok-date forecast in mock LINE", async () => {
@@ -51,7 +52,7 @@ test("daily report captures normal canal water and the Bangkok-date forecast in 
   assert.equal(step.lineEvent, "daily");
   assert.equal(step.messages.length, 1);
   assert.match(step.messages[0], /รายงาน[^\n]*ประจำวัน/);
-  assert.match(step.messages[0], /ระดับน้ำ[^\n]*0\.70?\s*ม\./);
+  assert.match(step.messages[0], /ระดับน้ำ[^\n]*0\.50?\s*ม\./);
   assert.match(step.messages[0], /โอกาสฝนสูงสุดรายชั่วโมง 65%/);
   assert.match(step.messages[0], /4\.50?\s*มม\./);
   assert.deepEqual(await call(route + "?scenario=daily"), result);

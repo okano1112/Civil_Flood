@@ -36,13 +36,13 @@ export default function SensorPage() {
   const apiUrl = `${SIMULATION_API_PATH}?${new URLSearchParams({ stage, sensor })}`;
   return (
     <div className="page-stack">
-      <PageHeading title="ค่าเซนเซอร์" action={<Link className="text-link" to="/simulation/line">ดูตัวอย่าง LINE <ArrowRight size={16} /></Link>}>
+      <PageHeading title="ค่าเซนเซอร์" action={<Link className="text-link" to="/simulation/line">จัดการ LINE จำลอง <ArrowRight size={16} /></Link>}>
         กดใช้ค่าแยกแต่ละแถว ค่าทดสอบมีผลเฉพาะในโหมดนี้และไม่เขียนกลับไปยังอุปกรณ์
       </PageHeading>
       <Panel title="ระดับน้ำและตลิ่ง" action={<Link className="text-link" to="/simulation/campus">ปรับสันทางน้ำเข้า A–D</Link>}>
         <ReadingEditor kind="water" />
         <ReadingEditor kind="river" />
-        <p className="panel-note">เมื่อไม่มีข้อมูลเปรียบเทียบ ใช้ตลิ่งตัวอย่างคลอง 0.80 ม. และแม่น้ำ 2.80 ม. เฉพาะการทดสอบ</p>
+        <p className="panel-note">ค่าเริ่มต้นใช้ตลิ่งตัวอย่างคลอง 0.80 ม. และแม่น้ำ 2.80 ม. เฉพาะการทดสอบ</p>
         <p className="panel-note">ใช้ส่วนที่คลองบางบัวล้นตลิ่งเพื่อจำลองน้ำบนถนน ผลจากแม่น้ำแสดงแยกกัน</p>
         <Link className="text-link" to="/simulation/campus"><RoadSummary /><ArrowRight size={16} /></Link>
       </Panel>

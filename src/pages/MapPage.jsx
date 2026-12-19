@@ -83,6 +83,11 @@ function StationMarker({ station, layer, query, now }) {
 export default function MapPage() {
   const [layer, setLayer] = useState("water");
   const debug = useDebug();
+  if (debug) return <StationMap layer={layer} setLayer={setLayer} debug={debug} />;
+  return <LiveMap layer={layer} setLayer={setLayer} />;
+}
+
+function LiveMap({ layer, setLayer }) {
   const now = useSceneClock();
   const overview = useOverview(layer === "water");
   const river = useRiver(layer === "river");
@@ -91,6 +96,10 @@ export default function MapPage() {
   if (layer === "river") query = river;
   if (layer === "roads") query = roads;
   const points = (query.data?.value.stations ?? []).filter(({ lat, lng }) => lat !== null && lng !== null);
+  return <StationMap layer={layer} setLayer={setLayer} points={points} query={query} now={now} />;
+}
+
+function StationMap({ layer, setLayer, debug, points = [], query, now }) {
   const { stations, sample } = debugMapLayer(layer, points, debug);
   const canalStations = layer === "water" && sample ? [sample, ...stations] : stations;
   const showSample = isNumber(sample?.lat);
@@ -98,7 +107,9 @@ export default function MapPage() {
 
   return (
     <div className="page-stack">
-      <PageHeading title="แผนที่สถานีตรวจวัด">ตำแหน่งมหาวิทยาลัยและพิกัดจุดตรวจวัดจาก POPNIX</PageHeading>
+      <PageHeading title={debug ? "แผนที่ค่าจำลอง" : "แผนที่สถานีตรวจวัด"}>
+        {debug ? "แสดงเฉพาะค่าที่กำหนดในการจำลองครั้งนี้" : "ตำแหน่งมหาวิทยาลัยและพิกัดจุดตรวจวัดจาก POPNIX"}
+      </PageHeading>
       <fieldset className="range-options">
         <legend className="sr-only">ชั้นข้อมูลบนแผนที่</legend>
         {layers.map((option) => (
@@ -111,7 +122,7 @@ export default function MapPage() {
         action={sample && <span className="body-text" role="status">
           {sample.name} · <strong>จำลอง {sample.label}</strong>{!isNumber(sample.lat) && " · ไม่มีพิกัด"}
         </span>}>
-        {(!sample || stations.length > 0) && <DataNotice query={query} />}
+        {!debug && <DataNotice query={query} />}
         <div className="map-layout">
           <MapContainer center={[CAMPUS.lat, CAMPUS.lng]} zoom={15} className="station-map" scrollWheelZoom={false}>
             <TileLayer
@@ -130,11 +141,12 @@ export default function MapPage() {
           <div className="map-legend" aria-label="คำอธิบายสัญลักษณ์บนแผนที่">
             {!campusDepth && <span><i style={{ "--legend-color": "#ac225f" }} /> มหาวิทยาลัยศรีปทุม</span>}
             {showSample && <span><i style={{ "--legend-color": sampleColor }} /> {campusDepth ? "น้ำจำลองบนถนน · อ้างอิงหมุด SPU" : "ค่าจำลอง"}</span>}
-            <span><i style={{ "--legend-color": colors[layer] }} /> จุดตรวจวัด</span>
+            {!debug && <span><i style={{ "--legend-color": colors[layer] }} /> จุดตรวจวัด</span>}
             <a className="text-link" href={OPENSTREETMAP.reportUrl} target="_blank" rel="noreferrer">แจ้งปัญหาแผนที่</a>
           </div>
         </div>
-        {stations.length === 0 && !sample && <QueryState query={query} emptyTitle="ไม่มีจุดตรวจวัดที่มีพิกัดในชั้นนี้" />}
+        {debug && !sample && <p className="panel-note">ยังไม่มีค่าจำลองสำหรับชั้นนี้</p>}
+        {!debug && stations.length === 0 && <QueryState query={query} emptyTitle="ไม่มีจุดตรวจวัดที่มีพิกัดในชั้นนี้" />}
         {layer === "water" && canalStations.length > 0 && (
           <ul className="station-list">
             {canalStations.map((station) => (
@@ -145,7 +157,7 @@ export default function MapPage() {
             ))}
           </ul>
         )}
-        <Attribution sourceUrl={layer === "river" ? POPNIX_PAGES.chaoPhraya : undefined} extra={layer === "river"} />
+        <Attribution source={debug ? "simulation" : undefined} sourceUrl={layer === "river" ? POPNIX_PAGES.chaoPhraya : undefined} extra={layer === "river"} />
       </Panel>
     </div>
   );

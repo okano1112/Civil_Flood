@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { MONITORING, MONITORING_POLL_MS } from "../config.js";
 import { distanceKm, isNumber, timestampMs } from "../lib/format.js";
 import { useSceneClock } from "../lib/useSceneClock.js";
@@ -215,9 +215,11 @@ function displayDeadlines(snapshot) {
 
 export function useDashboard() {
   const debug = useDebug();
-  const query = useQuery({ ...dashboardQueryOptions(), enabled: !debug });
-  const deadlines = useMemo(() => displayDeadlines(query.data), [query.data]);
+  // A disabled live query would still expose public cached observations.
+  const query = useQuery(debug ? { queryKey: ["simulation", "dashboard"], queryFn: skipToken } : dashboardQueryOptions());
+  const data = debug ? undefined : query.data;
+  const deadlines = useMemo(() => displayDeadlines(data), [data]);
   const now = useSceneClock(deadlines);
-  const snapshot = useMemo(() => displayDashboard(query.data, now, query.isError), [query.data, now, query.isError]);
-  return debug?.dashboard ?? { query, snapshot, now };
+  const snapshot = useMemo(() => displayDashboard(data, now, query.isError), [data, now, query.isError]);
+  return debug ? debug.dashboard : { query, snapshot, now };
 }

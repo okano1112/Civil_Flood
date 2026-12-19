@@ -1,12 +1,15 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useParams, useSearchParams } from "react-router-dom";
 import { Loading, PageHeading } from "@/components/Monitoring";
-import { useDashboard } from "@/data/dashboard";
+import { useSceneClock } from "@/lib/useSceneClock";
+import { bangBuaBand } from "@/lib/bangBua";
+import { useSimulationAlerts } from "@/simulation/useSimulationAlerts";
+import { encodeDebugSample } from "../../simulation-test/debug-card.js";
 import { DebugContext } from "@/simulation/DebugContext";
 import { DebugBar } from "@/simulation/DebugBar";
 import { GateLab } from "@/simulation/GateLab";
-import { canalSample, initialInput, withStage } from "@/simulation/canalRoute";
-import { debugSnapshot, riverReference, roadResult } from "@/simulation/debugData";
+import { initialInput, withStage } from "@/simulation/canalRoute";
+import { simulationSnapshot, siteRain, riverReference, roadResult } from "@/simulation/debugData";
 import { SENSOR_RANGE, parseSimulationCm, simulationStartStage } from "@/simulation/model";
 import "./simulation.css";
 import "./debug.css";
@@ -16,35 +19,46 @@ const DebugLine = lazy(() => import("@/simulation/DebugLine").then(module => ({ 
 
 // One provider for the complete private route tree. Unmounting it releases all
 // unsaved test values. Public screens keep the original dashboard cache.
-export default function SimulationPage({ pages }) {
+export default function SimulationPage({ pages, canSend }) {
   const section = useParams()["*"]?.replace(/\/$/, "") || "";
   const [params] = useSearchParams();
-  const live = useDashboard();
+  const now = useSceneClock();
+  const alerts = useSimulationAlerts(canSend);
+  const [history, setHistory] = useState([]);
   const [startedAt] = useState(Date.now);
   const [samples, setSamples] = useState({});
   const [revision, setRevision] = useState(0);
   const [sensor, setSensor] = useState(() => parseSimulationCm(params.get("sensor"), SENSOR_RANGE) ?? SENSOR_RANGE.initial);
   const [stage, setStage] = useState(() => params.has("stage") ? simulationStartStage(params.get("stage")) : null);
-  const apiWater = live.snapshot?.water;
-  // Refreshing an unchanged observation must not restart playback or discard a road edit.
-  const { waterCm, bankCm } = canalSample(apiWater) ?? {};
-  const initial = useMemo(() => initialInput(waterCm == null ? null : { waterCm, bankCm }, stage),
-    [waterCm, bankCm, stage]);
+  const initial = useMemo(() => initialInput(null, stage), [stage]);
   const canal = samples.water?.input ?? initial;
   const input = useMemo(() => samples.gates ? { ...canal, ...samples.gates } : canal, [canal, samples.gates]);
   const road = roadResult(input);
-  const snapshot = debugSnapshot(live.snapshot, input, samples, startedAt);
+  const snapshot = simulationSnapshot(input, samples, startedAt);
 
   function reset() {
     setSamples({});
+    setHistory([]);
     setStage(null);
     setSensor(SENSOR_RANGE.initial);
     setRevision(value => value + 1);
   }
 
   function applyCanal(next) {
-    const water = { input: { ...next, roadMm: null, animate: true }, reference: apiWater, at: Date.now() };
-    setSamples(old => ({ ...old, water, gates: undefined }));
+    const explicit = next.source === "test";
+    if (explicit && (alerts.busy || alerts.loading)) return;
+    const previous = alerts.enabled ? alerts.state.band : samples.water?.band;
+    const band = bangBuaBand(next.waterCm, explicit ? previous : "normal");
+    const water = { input: { ...next, roadMm: null, animate: true }, band, at: Date.now() };
+    const updated = { ...samples, water, gates: undefined };
+    setSamples(updated);
+    setHistory(old => [...old.slice(-199), { at: water.at, waterLevel: next.waterCm / 100 }]);
+    if (explicit && alerts.enabled) {
+      const values = simulationSnapshot(water.input, updated, startedAt);
+      const sample = encodeDebugSample({ water: values.water, river: values.river,
+        rain: siteRain(values)?.hour1, streetDepthMm: roadResult(water.input).depth });
+      alerts.commit("apply", sample);
+    }
   }
 
   function apply(key, value, bank) {
@@ -61,7 +75,7 @@ export default function SimulationPage({ pages }) {
   }
 
   function clear(key) {
-    if (key === "water") setStage(null);
+    if (key === "water") { setStage(null); setHistory([]); }
     setSamples(old => {
       const next = { ...old };
       if (key.startsWith("hour")) {
@@ -86,11 +100,11 @@ export default function SimulationPage({ pages }) {
   }
 
   const campus = <GateLab key={revision} input={input} setInput={setGates} />;
-  const isTest = input.source !== "station" || Object.values(samples).some(Boolean);
+  const dry = { mm: 0, measuredAt: startedAt };
   const debug = {
-    dashboard: { ...live, snapshot }, live, snapshot, input, samples, isTest,
+    dashboard: { query: { isSuccess: true }, snapshot, now }, snapshot, input, samples, history, alerts, canSend, isTest: true,
     riverBank: riverReference(snapshot.river),
-    rain: { canal: samples.canalRain, river: samples.riverRain },
+    rain: { canal: samples.canalRain ?? dry, river: samples.riverRain ?? dry },
     roadDepthMm: road.depth, road, campus, sensor, setSensor, apply, clear, restore, reset,
   };
 
@@ -121,7 +135,7 @@ export default function SimulationPage({ pages }) {
               </details>
             </>} />
             <Route path="sensors" element={<SensorPage key={revision} />} />
-            <Route path="line" element={<DebugLine snapshot={snapshot} isTest={isTest} streetDepthMm={road.depth} />} />
+            <Route path="line" element={<DebugLine snapshot={snapshot} streetDepthMm={road.depth} />} />
             <Route path="*" element={<Navigate to="/simulation" replace />} />
           </Routes>
         </Suspense>

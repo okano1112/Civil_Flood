@@ -252,7 +252,7 @@ test("Vercel serves a synthetic LINE preview and protects the separate test send
   const query = "?scenario=warning&format=flex";
   const preview = await callHandler("simulation-test", `/api/simulation-test${query}`, { method: "POST" });
   assert.equal(preview.status, 200);
-  assert.equal(preview.body.steps[0].waterLevel, 0.9);
+  assert.equal(preview.body.steps[0].waterLevel, 0.7);
   assert.equal(preview.body.flexMessage.type, "flex");
   assert.deepEqual(pushes, []);
 

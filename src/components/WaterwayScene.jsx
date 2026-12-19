@@ -276,7 +276,7 @@ export function WaterwayScene({ station, river = false, rain, now }) {
             {day ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
             {day ? "กลางวัน" : "กลางคืน"} · {BANGKOK_TIME.format(now)} น.
           </span>
-          {raining && <span className="waterway-live-state"><CloudRain size={16} aria-hidden="true" /> พบฝนช่วงล่าสุด</span>}
+          {raining && <span className="waterway-live-state"><CloudRain size={16} aria-hidden="true" /> {rain.simulated ? "ฝนจำลอง" : "พบฝนช่วงล่าสุด"}</span>}
           {canMove && (
             <button className="waterway-motion-control" type="button" onClick={() => setPaused((previous) => !previous)}>
               {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />} {paused ? "เล่นภาพเคลื่อนไหว" : "หยุดภาพเคลื่อนไหว"}

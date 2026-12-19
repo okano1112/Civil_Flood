@@ -5,6 +5,7 @@ import { createLineSender, isLineAuthorized, linePreviewId, permitsLineDelivery 
 import { createMonitoringApi } from "../server/monitoring-api.js";
 import { createMonitoringService } from "../server/monitoring.js";
 import { scenarioAt } from "../src/simulation/model.js";
+import { CRITICAL_CM, WARNING_CM } from "../src/lib/bangBua.js";
 import { BROADCAST_ADMIN_HOST, BROADCAST_ADMIN_ORIGIN, createBroadcastAdmin } from "./broadcast-admin.js";
 import { confirmedDebugPreview, debugPreview } from "./debug-preview.js";
 import { createMockLine } from "./mock-line.js";
@@ -33,7 +34,8 @@ function mockWaterResponse(scenario, now) {
   return Response.json({
     stations: [{
       id: 22, name: "คลองบางบัว (จำลอง)", river: "คลองบางบัว",
-      wl: scenario.waterLevel, warn: 0.8, crit: 1, bank: 1, bed: -1.2, measured_at: measuredAt, online: true,
+      wl: scenario.waterLevel, warn: WARNING_CM / 100, crit: CRITICAL_CM / 100, bank: CRITICAL_CM / 100,
+      bed: -1.2, measured_at: measuredAt, online: true,
     }],
   }, { headers: { "Cache-Control": "public, max-age=60" } });
 }

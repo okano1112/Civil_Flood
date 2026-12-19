@@ -19,7 +19,7 @@ export function WaterPage() {
     <div className="page-stack">
       <PageHeading title="คลองบางบัว">
         {station && <>{station.name} · สถานี {station.providerStationId ?? station.id} · </>}
-        มหาวิทยาลัยศรีปทุม วิทยาเขตบางเขน
+        มหาวิทยาลัยศรีปทุม วิทยาเขตบางเขน{debug && " · ค่าจำลอง"}
       </PageHeading>
 
       {station ? (
@@ -27,7 +27,7 @@ export function WaterPage() {
           <LiveDataNotice query={query} status={station.dataStatus} />
           <div>
             <WaterwayScene station={station} rain={rain} now={now} />
-            <Attribution source={station.source} sourceUrl={POPNIX_PAGES.canalStation.replace("{id}", station.id)} />
+            <Attribution source={debug ? "simulation" : station.source} sourceUrl={POPNIX_PAGES.canalStation.replace("{id}", station.id)} />
           </div>
           <Suspense fallback={<p className="body-text">กำลังโหลดผังมหาวิทยาลัย…</p>}>
             {debug ? debug.campus : <LiveCampus station={station} />}

@@ -9,10 +9,10 @@ export function adminUrl(action, params = {}) {
   return `/api/admin?${query}`;
 }
 
-export async function adminResponse(url, { method = "GET", data, signal } = {}) {
+export async function adminResponse(url, { method = "GET", data, signal, keepalive = false } = {}) {
   const response = await fetch(url, {
     method,
-    signal,
+    signal, keepalive,
     mode: "same-origin",
     cache: "no-store",
     redirect: "error",

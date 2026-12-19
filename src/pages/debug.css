@@ -84,3 +84,15 @@
   .debug-actions svg { display: none; }
   .debug-field { display: flex; flex-direction: column; align-items: stretch; }
 }
+.debug-line-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .8rem;
+  background: var(--primary-soft);
+  padding: .35rem .7rem;
+  margin-block: .4rem;
+  border-radius: .55rem;
+  color: var(--primary-hover);
+  overflow-wrap: anywhere;
+}

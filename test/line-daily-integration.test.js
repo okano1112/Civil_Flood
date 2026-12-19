@@ -28,7 +28,7 @@ test("protected Node check wires the daily forecast and writes the report once i
         return Response.json({
           stations: [{
             id: 22, name: "คลองบางบัวทดสอบ", river: "คลองบางบัว",
-            wl: 0.7, warn: 0.8, crit: 1, measured_at: "2026-12-10 07:10:00", online: true,
+            wl: 0.25, warn: 0.8, crit: 1, measured_at: "2026-12-10 07:10:00", online: true,
           }],
         }, { headers: { "Cache-Control": "public, max-age=60" } });
       }

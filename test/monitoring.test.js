@@ -10,6 +10,7 @@ import { fetchProviderJson, ProviderError } from "../server/providers/http.js";
 import { createPopnixProvider } from "../server/providers/popnix.js";
 import { createMonitoringStore } from "../server/services/storage.js";
 import { parseObservationTime } from "../server/services/validation.js";
+import { WARNING_CM, applyBangBuaPolicy, isRisingAlert } from "../src/lib/bangBua.js";
 
 const start = Date.parse("2026-12-06T10:00:00Z");
 const iso = (time) => new Date(time).toISOString();
@@ -222,8 +223,60 @@ test("older preferred measurement never replaces a newer fallback value", async 
   assert.equal(first.source, "bma");
   assert.equal(recovered.source, "bma");
   assert.equal(recovered.measuredAt, first.measuredAt);
-  assert.equal(recovered.waterStatus, "warning");
+  assert.equal(recovered.waterStatus, "critical");
+  assert.equal(recovered.providerCriticalLevel, 1);
   assert.equal(count, 2);
+});
+
+test("Bang Bua uses local thresholds, retains source references and releases critical exactly at 0.75", async () => {
+  let time = start;
+  let level;
+  const monitoring = service({ now: () => time, request: async url => {
+    assert.match(url.pathname, /overview/);
+    return json({ stations: [row({ wl: level, measured_at: iso(time) })] });
+  } });
+  let previous = "normal";
+  for (const [value, band, rising] of [
+    [(WARNING_CM - 1) / 100, "normal", false], [WARNING_CM / 100, "warning", true],
+    [0.799, "warning", false], [0.80, "critical", true], [0.751, "critical", false],
+    [0.75, "warning", false], [0.79, "warning", false], [0.8, "critical", true],
+  ]) {
+    level = value;
+    const reading = await monitoring.getWater();
+    assert.equal(reading.providerWarningLevel, 0.8);
+    assert.equal(reading.providerCriticalLevel, 1);
+    assert.equal(reading.warningLevel, WARNING_CM / 100);
+    assert.equal(reading.criticalLevel, 0.8);
+    assert.equal(reading.criticalReleaseLevel, 0.75);
+    assert.equal(reading.waterStatus, band);
+    assert.equal(reading.previousWaterStatus, previous);
+    assert.equal(isRisingAlert(previous, band), rising);
+    assert.deepEqual(await monitoring.getWater(), reading);
+    previous = band;
+    time += 300_000;
+  }
+  assert.equal(isRisingAlert("normal", "critical"), true);
+  for (const fields of [{ stationId: "23" }, { unit: "cm" }, { verticalDatum: null }]) {
+    const other = { stationId: "22", unit: "m", verticalDatum: "MSL", ...fields };
+    assert.equal(applyBangBuaPolicy(other), other);
+  }
+});
+
+test("a cold Bang Bua instance checks earlier observations only inside the release interval", async () => {
+  for (const [levels, status] of [[[0.8, 0.79], "critical"], [[0.8, 0.75], "warning"], [[], "warning"]]) {
+    let calls = 0;
+    const monitoring = service({ request: async url => {
+      if (url.pathname.includes("overview")) return json({ stations: [row({ wl: 0.78 })] });
+      calls++;
+      return json({ id: 22, hours: 24, points: [
+        ...levels.map((wl, index) => ({ t: iso(start - (15 - index * 5) * 60_000), wl })),
+        { t: iso(start - 60_000), wl: 0.90 }, // After the reading being classified.
+      ] });
+    } });
+    assert.equal((await monitoring.getWater()).waterStatus, status);
+    assert.equal((await monitoring.getWater()).waterStatus, status);
+    assert.equal(calls, 1);
+  }
 });
 
 test("a newly observed source-marked stale value does not displace a fresh alternative", async () => {

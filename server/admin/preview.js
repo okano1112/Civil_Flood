@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { APP_NAME } from "../../src/config.js";
+import { bangBuaBand, usesBangBuaPolicy } from "../../src/lib/bangBua.js";
 import { buildSimulationTestFlex } from "../../simulation-test/api.js";
 import { buildLineFlex } from "../alerts/flex-message.js";
 import { formatAlertTime, waterUnit } from "../alerts/messages.js";
 import { STATION_ID } from "../providers/popnix.js";
 import { monitoringConfig } from "../services/config.js";
-import { waterStatus } from "../services/validation.js";
 import { linePreviewId } from "../line.js";
 
 const labels = { normal: "ต่ำกว่าเกณฑ์เตือน", warning: "เฝ้าระวัง", critical: "วิกฤต" };
@@ -38,14 +38,12 @@ export async function buildAdminPreview(scenario, env, getWater, now) {
   const at = now();
   const measuredAt = Date.parse(water?.measuredAt);
   const expires = Math.min(Date.parse(water?.freshUntil), measuredAt + monitoringConfig(env).freshWaterSeconds * 1000);
-  if (water?.stationId !== STATION_ID || !["popnix", "bma"].includes(water.source)
+  if (!usesBangBuaPolicy(water) || !["popnix", "bma"].includes(water.source)
     || water.dataStatus !== "fresh" || water.isStale || water.online === false
-    || water.unit !== "m" || water.verticalDatum !== "MSL"
     || !Number.isFinite(measuredAt) || measuredAt > at || !Number.isFinite(expires) || at >= expires
-    || ![water.waterLevel, water.warningLevel, water.criticalLevel].every((n) => Number.isFinite(n) && n !== -99)
-    || water.warningLevel >= water.criticalLevel) return null;
+    || !Number.isFinite(water.waterLevel) || water.waterLevel === -99) return null;
 
-  const kind = waterStatus(water);
+  const kind = bangBuaBand(water.waterLevel * 100, water.previousWaterStatus);
   if (!Object.hasOwn(labels, kind) || kind !== water.waterStatus) return null;
   const label = `${labels[kind]} · ${water.waterLevel.toFixed(2)} ${waterUnit(water.verticalDatum)} · ${formatAlertTime(measuredAt)}`;
   const flexMessage = buildLineFlex({

@@ -10,23 +10,24 @@ const data = (layer, reading) => ({ snapshot: { [layer]: { simulated: true, ...r
 test("ชั้นแผนที่จริงไม่เปลี่ยนเมื่อไม่มีการแทนค่า", () => {
   for (const [layer, station] of [["water",canal], ["river",river], ["roads",{ depth: 5 }]]) {
     const stations = Object.freeze([station]);
-    for (const debug of [null, { snapshot: { [layer]: station } }, { roadDepthMm: NaN }]) {
-      const result = debugMapLayer(layer, stations, debug);
-      assert.equal(result.stations, stations);
-      assert.equal(result.sample, null);
+    const result = debugMapLayer(layer, stations, null);
+    assert.equal(result.stations, stations);
+    assert.equal(result.sample, null);
+    for (const debug of [{ snapshot: { [layer]: station } }, { roadDepthMm: NaN }]) {
+      assert.deepEqual(debugMapLayer(layer, stations, debug), { stations: [], sample: null });
     }
   }
 });
 
-test("แทนเฉพาะสถานีคลอง 22 และใช้พิกัดจาก API แผนที่เมื่อจำเป็น โดยไม่แก้ cache", () => {
+test("แผนที่จำลองแสดงเฉพาะคลอง 22 โดยไม่มีค่าหรือพิกัดจากข้อมูลสด", () => {
   const neighbor = { ...canal, id: 52 };
   const stations = Object.freeze([canal, neighbor]);
   const debug = data("water", { id: 22, waterLevel: 0 });
   const view = debugMapLayer("water", stations, debug);
-  assert.deepEqual(view.stations, [neighbor]);
+  assert.deepEqual(view.stations, []);
   assert.equal(view.sample.label, "0.00 ม.รทก.");
-  assert.equal(view.sample.lat, canal.lat);
-  assert.equal(view.sample.lng, canal.lng);
+  assert.equal(view.sample.lat, MONITORING.primaryStationLocation.lat);
+  assert.equal(view.sample.lng, MONITORING.primaryStationLocation.lng);
   assert.equal(canal.waterLevel, 0.16);
   assert.equal(debug.snapshot.water.lat, undefined);
   assert.equal(debugMapLayer("water", stations, data("water", { id: 52, waterLevel: 1 })).sample, null);
@@ -43,20 +44,22 @@ test("สถานีแม่น้ำต้องตรงทั้งชื�
   }
   const debug = data("river", { ...MONITORING.riverStation, waterLevel: 2.94 });
   const view = debugMapLayer("river", stations, debug);
-  assert.deepEqual(view.stations, [otherRiver, otherCode]);
+  assert.deepEqual(view.stations, []);
   assert.equal(view.sample.label, "2.94 ม.รทก.");
-  assert.equal(view.sample.lat, river.lat);
+  assert.equal(view.sample.lat, undefined);
+  const located = debugMapLayer("river", stations, data("river", { ...river, lat: 13.75 }));
+  assert.equal(located.sample.lat, 13.75);
   const noPin = debugMapLayer("river", [], debug);
   assert.equal(noPin.sample.lat, undefined);
   assert.equal(noPin.sample.lng, undefined);
   assert.equal(noPin.sample.label, view.sample.label);
 });
 
-test("ถนนจำลองแสดงเป็นซม. ตรงหมุดอ้างอิง SPU และเก็บค่าถนนอื่นไว้", () => {
+test("ถนนจำลองแสดงเป็นซม. ตรงหมุดอ้างอิง SPU และไม่ปนค่าถนนจริง", () => {
   const roads = Object.freeze([{ code: "test", depth: 10 }]);
   for (const [roadDepthMm, label] of [[0,"0.0 ซม."], [249,"24.9 ซม."], [303,"30.3 ซม."]]) {
     const { stations, sample } = debugMapLayer("roads", roads, { roadDepthMm });
-    assert.equal(stations, roads);
+    assert.deepEqual(stations, []);
     assert.equal(sample.lat, CAMPUS.lat);
     assert.equal(sample.lng, CAMPUS.lng);
     assert.equal(sample.label, label);

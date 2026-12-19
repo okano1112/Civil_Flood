@@ -1,6 +1,6 @@
 import { CAMPUS, MONITORING } from "../config.js";
 import { dashboardStatus, nearbyRainfall } from "../data/dashboard.js";
-import { waterStatus } from "../lib/waterStatus.js";
+import { bangBuaBand, WARNING_CM, CRITICAL_CM, RELEASE_CM } from "../lib/bangBua.js";
 import { LEVEL_RANGE } from "./campusFlood.js";
 import { canalRoute } from "./canalRoute.js";
 
@@ -28,42 +28,32 @@ const testSource = (at) => ({
   measuredAt: at, lastSuccessfulAt: at, fetchedAt: at,
 });
 
-function testWater(station, waterLevel, bank, at, river) {
-  // Retain only metadata and compatible reference levels. Delta, trend and
-  // provider freshness belong to the original observation, not the test.
-  const reference = usable(station) ? station : null;
-  const position = Number.isFinite(station?.lat) && Number.isFinite(station?.lng) ? station
-    : river ? null : MONITORING.primaryStationLocation;
-  const base = {
-    ...testSource(at), name: station?.name || (river ? MONITORING.riverStation.name : "คลองบางบัว"),
-    lat: position?.lat ?? null, lng: position?.lng ?? null,
-    unit: "m", verticalDatum: "MSL", waterLevel, bank, bankLevel: bank, bankLabel: "ตลิ่ง",
+// This projection never takes a dashboard snapshot, provider metadata or a
+// real sensor reading. Unedited fields have explicit demonstration defaults.
+export function simulationSnapshot(input, samples, startedAt) {
+  const point = (at, level, bank) => ({
+    ...testSource(at), unit: "m", verticalDatum: "MSL", waterLevel: level,
+    bank, bankLevel: bank, bankLabel: "ตลิ่ง",
+  });
+  const water = {
+    ...point(samples.water?.at ?? startedAt, input.waterCm / 100, input.bankCm / 100),
+    id: MONITORING.primaryStationId, name: "คลองบางบัว", ...MONITORING.primaryStationLocation,
+    warningLevel: WARNING_CM / 100, criticalLevel: CRITICAL_CM / 100, criticalReleaseLevel: RELEASE_CM / 100,
+    warning: WARNING_CM / 100, critical: CRITICAL_CM / 100, bed: -1.60, bedLevel: -1.60,
+    waterStatus: bangBuaBand(input.waterCm, samples.water?.band),
   };
-  if (river) return { ...base, ...MONITORING.riverStation };
-  const canal = {
-    ...base, id: MONITORING.primaryStationId,
-    watchLevel: reference?.watchLevel, warningLevel: reference?.warningLevel, criticalLevel: reference?.criticalLevel,
-    warning: reference?.warningLevel, critical: reference?.criticalLevel, bed: reference?.bed, bedLevel: reference?.bed,
+  const river = {
+    ...point(samples.river?.at ?? startedAt, samples.river?.value ?? 1.5, samples.river?.bank ?? 2.8),
+    ...MONITORING.riverStation,
   };
-  return { ...canal, waterStatus: waterStatus(canal) };
-}
-
-// Never publish this projection to the query cache, service APIs or storage.
-export function debugSnapshot(live, input, samples, startedAt) {
-  const water = input.source === "station" ? live.water
-    : testWater(samples.water ? samples.water.reference : live?.water, input.waterCm / 100, input.bankCm / 100,
-      samples.water?.at ?? startedAt, false);
-  const river = samples.river
-    ? testWater(live?.river, samples.river.value, samples.river.bank, samples.river.at, true)
-    : live?.river;
-  const actualRain = live?.rainfall ?? [];
-  const rainfall = samples.rainfall ? [{
-    ...CAMPUS, ...testSource(samples.rainfall.at), ...samples.rainfall.values,
+  const rainfall = [{
+    ...CAMPUS, ...testSource(samples.rainfall?.at ?? startedAt),
+    hour1: 0, hour3: 0, hour24: 0, ...samples.rainfall?.values,
     name: "จุดทดสอบ SPU", agency: "ค่าทดสอบ", code: "simulation:spu",
-  }, ...actualRain] : actualRain;
+  }];
   return {
-    ...live, water, river, rainfall, status: dashboardStatus(water, river, rainfall),
-    lastWaterUpdate: water?.simulated ? water.measuredAt : live?.lastWaterUpdate,
+    water, river, rainfall, status: dashboardStatus(water, river, rainfall),
+    lastWaterUpdate: water.measuredAt, lastRainUpdate: rainfall[0].measuredAt, rainfallSource: "simulation",
   };
 }
 

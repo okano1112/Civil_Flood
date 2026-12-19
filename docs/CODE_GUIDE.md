@@ -33,13 +33,13 @@
 ## ไล่ค่าจากช่องทดสอบไปยังหน้าต่าง ๆ
 
 1. ใน [main.jsx](../src/main.jsx) ทั้งเว็บสาธารณะและ `/simulation/*` ใช้ `monitoringPages` ชุดเดียวกัน เส้นทางทดสอบผ่าน `RequireAdmin` ก่อนเปิด [SimulationPage.jsx](../src/pages/SimulationPage.jsx) เมื่อลิงก์จากหน้าที่ใช้ร่วมกันไปยังหน้าอื่นในระบบ ให้ใช้ `useMonitoringPath()` เพื่อคงโหมดเดิม
-2. [debugData.js](../src/simulation/debugData.js) ตรวจหน่วยและช่วงค่าด้วย `parseReading()` แล้ว `debugSnapshot()` สร้างข้อมูลที่จะแสดง โดยติด `simulated: true` ให้ค่าทดสอบ ค่าคลองใช้เกณฑ์จาก [waterStatus.js](../src/lib/waterStatus.js) ชุดเดียวกับฝั่งเซิร์ฟเวอร์ คำว่า “ล้นตลิ่ง” บอกความต่างระหว่างน้ำกับตลิ่ง ส่วนสถานะแจ้งเตือนใช้เกณฑ์ที่สถานีระบุ
+2. [debugData.js](../src/simulation/debugData.js) สร้างชุดทดสอบแยกจาก API จริงด้วย `simulationSnapshot()` เกณฑ์คลองบางบัวอยู่ใน [bangBua.js](../src/lib/bangBua.js) สถานะการส่งจำลองเก็บแยกผ่าน [simulation-alerts.js](../server/admin/simulation-alerts.js) เฉพาะการกดใช้ค่าหรือรับค่าใหม่ผ่าน API หลังเปิดส่งเท่านั้นที่ตรวจเกณฑ์เพื่อส่ง LINE
 3. [DebugContext.js](../src/simulation/DebugContext.js) ส่งค่าร่วมกันภายในโหมดทดสอบ [useDashboard()](../src/data/dashboard.js) อ่านค่าชุดนี้เฉพาะในโหมดทดสอบ โดยไม่เขียนกลับไปยังแคชที่เว็บสาธารณะใช้
 4. [useSceneRain()](../src/data/sceneRain.js) อ่านฝน 5 นาทีของฉากคลองหรือแม่น้ำแยกตามจุดวัด ฝน 1, 3 และ 24 ชั่วโมงแสดงใน `snapshot.rainfall` ที่จุดทดสอบ SPU ส่วน [debugMapLayer()](../src/simulation/debugMap.js) เตรียมหมุดจำลองแยกจากผลที่ได้จาก API แผนที่
 5. [canalRoute()](../src/simulation/canalRoute.js) แปลงเฉพาะส่วนที่ล้นตลิ่งคลองเป็นมิลลิเมตร จำกัดที่ 1,000 มม. ถ้ากรอกความลึกถนนโดยตรงจะใช้ `roadMm` แทน ระบบไม่ใช้ระดับแม่น้ำหรือปริมาณฝนในการคำนวณนี้ [GateLab.jsx](../src/simulation/GateLab.jsx) เรียก `frame(progress)` เพื่อแสดงน้ำท่วมถนน แล้วส่งความลึกขณะนั้นให้ [campusFlood()](../src/simulation/campusFlood.js) คำนวณน้ำที่ผ่านสัน A–D ที่เปิดอยู่
 6. [SavedCasesPanel.jsx](../src/simulation/SavedCasesPanel.jsx) กับ [savedCases.js](../src/simulation/savedCases.js) บันทึกชื่อ ระดับเทียบตลิ่ง (−40 ถึง +40 ซม.) และค่าเซนเซอร์สมมติ (0–100 ซม.) ใน `localStorage` และส่งออก CSV ส่วนค่าอื่นในหน้าทดสอบอยู่ในหน่วยความจำระหว่างเปิดใช้งาน
 
-หลังแก้โค้ดให้รัน `npm test` แล้วทดสอบด้วยตลิ่ง 0.80 ม.รทก. และน้ำ 0.95, 1.05, 1.20 และ 1.35 ม.รทก. ตามลำดับ ควรเห็นน้ำท่วมเฉพาะถนน ผ่าน A/D ผ่าน A/B/D และผ่านทั้งสี่จุด เมื่อใช้สันเริ่มต้น ลองเปิด `/water` อีกแท็บเพื่อตรวจว่าเปลี่ยนค่าเฉพาะใน `/simulation/water` หากเปลี่ยนช่วงค่าที่บันทึกได้ ให้ตรวจข้อกำหนดใน SQL migration และเอกสาร Supabase ด้วย [วิธีทดสอบและข้อจำกัด](CAMPUS_FLOOD.md)
+หลังแก้โค้ดให้รัน `npm test` ยืนยันว่าปิดการส่งตามเกณฑ์ก่อนทดสอบระดับน้ำในหน้าเว็บ [วิธีทดสอบและข้อจำกัด](CAMPUS_FLOOD.md)
 
 ## เมื่อต้องแก้ข้อมูลจริง
 

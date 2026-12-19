@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { applyBangBuaPolicy, WARNING_CM } from "../src/lib/bangBua.js";
 import { randomBytes, scryptSync } from "node:crypto";
 import { Readable } from "node:stream";
 import test from "node:test";
@@ -141,12 +142,12 @@ test("Admin cutover retires hosted shared-link access while leaving the public p
 });
 
 const asOf = Date.parse("2026-12-14T06:00:00Z");
-const observation = {
+const observation = applyBangBuaPolicy({
   stationId: "22", source: "popnix", online: true, dataStatus: "fresh",
-  unit: "m", verticalDatum: "MSL", waterStatus: "warning",
-  waterLevel: 0.88, warningLevel: 0.8, criticalLevel: 1, bankLevel: 1.1, bedLevel: -1.2,
+  unit: "m", verticalDatum: "MSL",
+  waterLevel: 0.88, warningLevel: 0.8, criticalLevel: 1, bankLevel: 0.8, bedLevel: -1.2,
   measuredAt: new Date(asOf - 60000).toISOString(), freshUntil: new Date(asOf + 60000).toISOString(),
-};
+});
 const liveConfig = { ...env, LINE_LIVE_BROADCAST_ENABLED: "true" };
 
 async function standaloneLine(localSimulation = false) {
@@ -245,7 +246,8 @@ const submit = (call, card, extra = {}) => call("broadcast&scenario=live&format=
 
 test("admin binds a real card to the checked station observation, level, time and preview", async () => {
   for (const [waterLevel, waterStatus, title] of [
-    [0.05, "normal", "รายงานระดับน้ำล่าสุด"], [0.8, "warning", "แจ้งเตือนระดับน้ำสูง"], [1, "critical", "แจ้งเตือนสถานะวิกฤต"],
+    [0.05, "normal", "รายงานระดับน้ำล่าสุด"], [WARNING_CM / 100, "warning", "แจ้งเตือนระดับน้ำสูง"],
+    [0.8, "critical", "แจ้งเตือนสถานะวิกฤต"], [1, "critical", "แจ้งเตือนสถานะวิกฤต"],
   ]) {
     const { calls, call } = live({ getWater: async () => ({ ...observation, waterLevel, waterStatus }) });
     const { body: card } = await call("preview&scenario=live");
@@ -265,13 +267,30 @@ test("admin binds a real card to the checked station observation, level, time an
   }
 });
 
+test("the live preview and delivery preserve the falling critical band only with matching prior status", async () => {
+  const falling = applyBangBuaPolicy({ ...observation, waterLevel: 0.78 }, "critical");
+  let reading = falling;
+  const { call, calls } = live({ getWater: async () => reading });
+  const { body: card } = await call("preview&scenario=live");
+  assert.match(card.label, /วิกฤต/);
+  assert.match(JSON.stringify(card.flexMessage), /คงสถานะจากการวัดก่อนหน้า/);
+  reading = { ...falling, previousWaterStatus: "warning" };
+  assert.equal((await submit(call, card)).status, 409);
+  assert.equal(calls.length, 0);
+  reading = falling;
+  assert.equal((await submit(call, card)).status, 200);
+  reading = applyBangBuaPolicy({ ...observation, waterLevel: 0.75 }, "critical");
+  assert.match((await call("preview&scenario=live")).body.label, /เฝ้าระวัง/);
+});
+
 test("wrong station, stale, inconsistent or simulated measurements never become real cards", async () => {
   for (const changes of [
     { stationId: "21" }, { dataStatus: "stale" }, { isStale: true }, { online: false },
     { freshUntil: new Date(asOf).toISOString() }, { measuredAt: new Date(asOf + 1000).toISOString() },
     { measuredAt: new Date(asOf - 1200000).toISOString() }, { waterStatus: "normal" },
     { source: "simulation" }, { unit: "cm" }, { verticalDatum: null }, { waterLevel: NaN },
-    { criticalLevel: 0.8 }, { warningLevel: null }, { warningLevel: -99 }, { freshUntil: null },
+    { criticalLevel: WARNING_CM / 100 }, { warningLevel: null }, { warningLevel: -99 }, { freshUntil: null },
+    { warningLevel: 0.8, criticalLevel: 1, waterStatus: "warning" },
   ]) {
     const { calls, call } = live({ getWater: async () => ({ ...observation, ...changes }) });
     assert.equal((await call("preview&scenario=live")).status, 409);

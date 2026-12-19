@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createAlertCheckApi } from "../server/alerts/check-api.js";
 import { createAlertService } from "../server/alerts/service.js";
 import { createAlertState, createFileAlertStore } from "../server/alerts/store.js";
+import { WARNING_CM } from "../src/lib/bangBua.js";
 
 const base = Date.parse("2026-06-15T00:00:00Z");
 const liveEnv = {
@@ -87,6 +88,21 @@ test("แจ้งเตือนเมื่อข้ามเกณฑ์ ใ�
   f.water(0.05);
   assert.equal((await f.service.check()).status, "cooldown");
   assert.deepEqual(f.logs.map(({ kind }) => kind), ["warning", "critical", "recovery"]);
+  assert.equal(f.calls.length, 3);
+});
+
+test("Bang Bua retains the critical band through restarts and does not alert on the downward transition", async () => {
+  const f = fixture({ env: { ALERT_COOLDOWN_SECONDS: "0" } });
+  for (const [level, band, event] of [
+    [WARNING_CM / 100, "warning", "warning"], [0.80, "critical", "critical"],
+    [0.76, "critical"], [0.75, "warning"], [0.78, "warning"], [0.80, "critical", "critical"],
+  ]) {
+    f.water(level, { warningLevel: WARNING_CM / 100, criticalLevel: 0.80 });
+    const result = await createAlertService(f.options).check();
+    assert.equal(result.band, band);
+    assert.equal(result.event, event);
+    f.advance(60_000);
+  }
   assert.equal(f.calls.length, 3);
 });
 

@@ -276,7 +276,7 @@ function savedFeedback(slot, previewId) {
   }
 }
 
-export function BroadcastConfirmation({ scenario, label, endpoint, previewId, operationId, expires, onAccepted, sample, proof }) {
+export function BroadcastConfirmation({ scenario, label, endpoint, previewId, operationId, expires, onAccepted, sample, proof, triggerLabel }) {
   const live = scenario === "live";
   const debug = scenario === "debug";
   const single = endpoint === "/api/simulation-test/send-line";
@@ -362,7 +362,7 @@ export function BroadcastConfirmation({ scenario, label, endpoint, previewId, op
         <Dialog.Trigger asChild>
           <Button variant={single ? "secondary" : "primary"} disabled={!previewId || (live && !operationId) || (expired && !accepted)}>
             {accepted ? (single ? "ดูผลการส่งเข้าแชตเดียว" : "ดูผลการส่ง Broadcast")
-              : feedback?.status === "error" ? "ตรวจคำขอเดิม" : single ? "ส่งการ์ดทดสอบเข้าแชตเดียว" : "ส่งการ์ดนี้ถึงเพื่อนทั้งหมด"}
+              : feedback?.status === "error" ? "ตรวจคำขอเดิม" : single ? "ส่งการ์ดทดสอบเข้าแชตเดียว" : (triggerLabel ?? "ส่งการ์ดนี้ถึงเพื่อนทั้งหมด")}
           </Button>
         </Dialog.Trigger>
         <Dialog.Portal>

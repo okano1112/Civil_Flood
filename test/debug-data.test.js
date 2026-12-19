@@ -1,21 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CAMPUS } from "../src/config.js";
-import { debugSnapshot, parseReading, riverReference, roadResult, siteRain } from "../src/simulation/debugData.js";
+import { simulationSnapshot, parseReading, riverReference, roadResult, siteRain } from "../src/simulation/debugData.js";
 import { canalSample, initialInput, withStage } from "../src/simulation/canalRoute.js";
 import { buildDebugCard, encodeDebugSample } from "../simulation-test/debug-card.js";
 
 const fresh = { dataStatus: "fresh", online: true, measuredAt: 100, unit: "m", verticalDatum: "MSL" };
 const water = Object.freeze({ ...fresh, waterLevel: 0.16, bank: 0.8, criticalLevel: 0.8, warningLevel: 0.6, trend: "up" });
-const river = Object.freeze({ ...fresh, waterLevel: 0.55, bank: 2.8 });
 const gauge = Object.freeze({ ...CAMPUS, ...fresh, hour1: 1.2, hour3: 4.5, hour24: 9 });
-const live = Object.freeze({ water, river, rainfall: Object.freeze([gauge]), lastRainUpdate: 110 });
-const initial = initialInput(canalSample(water));
-const project = (input, samples = {}) => debugSnapshot(live, input, samples, 200);
+const initial = initialInput(null);
+const project = (input, samples = {}) => simulationSnapshot(input, samples, 200);
 
 test("applying canal readings updates the test view, active gates and the LINE card without mutating the public dashboard", () => {
   const input = withStage(initial, 40);
-  const view = project(input, { water: { at: 250, reference: water }, river: { value: 3.05, bank: 2.8, at: 300 } });
+  const view = project(input, { water: { at: 250, reference: water }, river: { value: 3.05, bank: 2.8, at: 300 }, rainfall: { values: { hour1: 1.2 } } });
   assert.equal(view.water.waterStatus, "critical");
   assert.equal(view.water.trend, undefined);
   assert.equal(view.water.measuredAt, 250);
@@ -27,14 +25,17 @@ test("applying canal readings updates the test view, active gates and the LINE c
   for (const text of ["[ทดสอบจำลอง]", "คลองบางบัว 1.20", "40.0 ซม.", "เจ้าพระยา 3.05", "1.2 มม."]) {
     assert.ok(card.message.includes(text), text);
   }
-  assert.equal(project(initial).water, water);
-  assert.equal(project(initial).river, river);
-  assert.equal(project(initial).rainfall, live.rainfall);
+  assert.equal(project(initial).water.waterLevel, 0.65);
+  assert.equal(project(initial).river.waterLevel, 1.50);
+  assert.equal(project(initial).rainfall[0].hour1, 0);
+  assert.equal(view.water.bed, -1.60);
+  assert.equal(water.waterLevel, 0.16);
+  assert.equal(view.water.warningLevel, 0.70);
 });
 
 test("river and rainfall readings do not drive SPU flooding, even above the river bank", () => {
   const view = project(initial, { river: { value: 4, bank: 2.8, at: 300 }, rainfall: { values: { hour1: 25 }, at: 310 } });
-  assert.equal(view.water, water);
+  assert.equal(view.water.waterLevel, 0.65);
   assert.equal(view.river.simulated, true);
   assert.equal(siteRain(view).hour1, 25);
   assert.equal(roadResult(initial).depth, 0);
@@ -45,25 +46,43 @@ test("river and rainfall readings do not drive SPU flooding, even above the rive
   assert.equal(roadResult({ ...initial, roadMm: 300 }).direct, true);
 });
 
-test("rainfall overrides preserve zero and allow unedited time windows to follow the nearest fresh gauge", () => {
+test("rainfall overrides preserve zero and keep unedited windows separate from the station", () => {
   const view = project(initial, { rainfall: { values: { hour3: 0 }, at: 310 } });
   assert.equal(siteRain(view, "hour3").hour3, 0);
-  assert.equal(siteRain(view, "hour1").hour1, 1.2);
-  assert.equal(siteRain(view, "hour24").hour24, 9);
-  assert.equal(view.lastRainUpdate, live.lastRainUpdate);
+  assert.equal(siteRain(view, "hour1").hour1, 0);
+  assert.equal(siteRain(view, "hour24").hour24, 0);
+  assert.equal(view.lastRainUpdate, 310);
   assert.equal(siteRain({ rainfall: [{ ...gauge, online: false }, { ...gauge, dataStatus: "stale" }] }), undefined);
 });
 
-test("offline inputs remain visibly synthetic and do not invent a station threshold", () => {
+test("offline inputs remain visibly synthetic and use the local Bang Bua policy", () => {
   const input = initialInput(canalSample({ ...water, dataStatus: "stale" }));
   assert.equal(input.source, "example");
-  const view = debugSnapshot(null, input, {}, 200);
+  const view = simulationSnapshot(input, {}, 200);
   assert.equal(view.water.simulated, true);
-  assert.equal(view.water.waterStatus, "unknown");
+  assert.equal(view.water.waterStatus, "normal");
   assert.ok(Number.isFinite(view.water.lat) && Number.isFinite(view.water.lng));
-  assert.equal(view.river, undefined);
+  assert.equal(view.river.simulated, true);
   assert.equal(riverReference(view.river), 2.8);
-  assert.equal(project(input, { water: { at: 300, reference: undefined } }).water.warningLevel, undefined);
+  assert.equal(project(input, { water: { at: 300, reference: undefined } }).water.warningLevel, 0.70);
+  assert.equal(view.water.criticalLevel, 0.80);
+});
+
+test("simulated bank and road remain independent of warning, critical and falling release", () => {
+  let band = "normal";
+  for (const [waterCm, expected] of [[69, "normal"], [70, "warning"], [79, "warning"],
+    [80, "critical"], [79, "critical"], [76, "critical"], [75, "warning"], [69, "normal"]]) {
+    const input = { ...initial, source: "test", waterCm, bankCm: 90 };
+    const view = project(input, { water: { at: 300, reference: water, band } });
+    band = view.water.waterStatus;
+    assert.equal(band, expected);
+    assert.equal(view.water.bank, 0.90);
+    assert.equal(roadResult(input).depth, 0);
+    const card = buildDebugCard(encodeDebugSample(view));
+    assert.equal(card.band, expected);
+    assert.equal(card.canalCm, waterCm);
+    assert.ok(card.message.includes("ต่ำกว่าตลิ่ง " + (90 - waterCm) + " ซม."));
+  }
 });
 
 test("reading editor distinguishes invalid text and out-of-range levels from zero", () => {

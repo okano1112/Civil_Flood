@@ -12,7 +12,7 @@ const STATUS = {
   crit: ["ถึงระดับวิกฤต", "critical"],
   normal: ["ต่ำกว่าเกณฑ์เตือนภัย", "normal"],
   watch: ["เฝ้าระวัง", "warning"],
-  warning: ["ถึงเกณฑ์เตือนภัย", "warning"],
+  warning: ["เฝ้าระวัง", "warning"],
   critical: ["ถึงระดับวิกฤต", "critical"],
   unk: ["ไม่มีเกณฑ์เปรียบเทียบ", "neutral"],
   none: ["ไม่มีข้อมูลระดับน้ำ", "neutral"],
@@ -170,8 +170,9 @@ export function StationSummary({ station, detailsUrl, children }) {
       </div>
       <dl className="reading-meta">
         <ReadingMetadata station={station} />
-        <div><dt>เกณฑ์เตือนภัย</dt><dd><ReferenceReading value={station.warningLevel} station={station} /></dd></div>
-        <div><dt>เกณฑ์วิกฤต</dt><dd><ReferenceReading value={station.criticalLevel} station={station} /></dd></div>
+        <div><dt>เฝ้าระวัง BimClub</dt><dd><ReferenceReading value={station.warningLevel} station={station} /></dd></div>
+        <div><dt>วิกฤต BimClub</dt><dd><ReferenceReading value={station.criticalLevel} station={station} /></dd></div>
+        {isNumber(station.criticalReleaseLevel) && <div><dt>ปลดวิกฤตขาลง</dt><dd><ReferenceReading value={station.criticalReleaseLevel} station={station} /></dd></div>}
       </dl>
       <Link className="text-link overview-detail-link" to={detailsUrl}>ดูรายละเอียดสถานี</Link>
       {children}
@@ -191,8 +192,9 @@ export function StationDetails({ station }) {
         {!station.simulated && <div><dt><Radio size={16} aria-hidden="true" /> การส่งข้อมูล</dt><dd>{station.online === true ? "ส่งข้อมูล" : station.online === false ? "หยุดส่งข้อมูล" : "ไม่ทราบสถานะ"}</dd></div>}
         <ReadingMetadata station={station} />
         <div><dt>ระดับอ้างอิง</dt><dd>{station.verticalDatum === "MSL" ? "ระดับน้ำทะเลปานกลาง" : station.verticalDatum ?? "ไม่ระบุ"}</dd></div>
-        <div><dt>เกณฑ์เตือนภัย</dt><dd><ReferenceReading value={station.warningLevel} station={station} /></dd></div>
-        <div><dt>เกณฑ์วิกฤต</dt><dd><ReferenceReading value={station.criticalLevel} station={station} /></dd></div>
+        <div><dt>เฝ้าระวัง BimClub</dt><dd><ReferenceReading value={station.warningLevel} station={station} /></dd></div>
+        <div><dt>วิกฤต BimClub</dt><dd><ReferenceReading value={station.criticalLevel} station={station} /></dd></div>
+        {isNumber(station.criticalReleaseLevel) && <div><dt>ปลดวิกฤตขาลง</dt><dd><ReferenceReading value={station.criticalReleaseLevel} station={station} /></dd></div>}
         {[
           ["ระดับตลิ่ง", station.bankLevel],
           ["ระดับตลิ่งซ้าย", station.leftBankLevel],

@@ -1,3 +1,5 @@
+import { simulationAlerts } from "./simulation-alerts.js";
+import { createSimulationStore } from "./simulation-store.js";
 import { isDeepStrictEqual } from "node:util";
 import { confirmedDebugPreview, debugPreview } from "../../simulation-test/debug-preview.js";
 import { buildAdminPreview } from "./preview.js";
@@ -21,7 +23,7 @@ const EVENT_FIELDS = [
 ];
 const METHODS = {
   session: "GET", login: "POST", callback: "GET", logout: "POST",
-  events: "GET", measurements: "GET", members: "GET, POST", preview: "GET", settings: "GET, POST", broadcast: "POST",
+  events: "GET", measurements: "GET", members: "GET, POST", preview: "GET", settings: "GET, POST", "simulation-alerts": "GET, POST", broadcast: "POST",
 };
 const privateHeaders = {
   "Cache-Control": "private, no-store",
@@ -108,7 +110,7 @@ function lineOutcome(result) {
 
 export function createAdminApi({
   env = process.env, request, requestLine, now = Date.now, getHistory, getWater,
-  store: customStore, auth: customAuth, localSimulation = false,
+  store: customStore, auth: customAuth, localSimulation = false, simulationStore = createSimulationStore(env),
 } = {}) {
   const { configured, auth, store, ownerEmail } = createAdminAccess({
     env, request, now, store: customStore, auth: customAuth,
@@ -313,7 +315,7 @@ export function createAdminApi({
     if (actions.length !== 1 || !Object.hasOwn(METHODS, action)) return error(response, 404, "ไม่พบเส้นทางผู้ดูแล");
     const allow = METHODS[action];
     if (!allow.split(", ").includes(request.method)) return json(response, 405, { error: "Method not allowed" }, { Allow: allow });
-    const lineAction = action === "preview" || action === "broadcast";
+    const lineAction = action === "simulation-alerts" || action === "preview" || action === "broadcast";
     if (action === "session" && lineAccess?.(request).configured) {
       return json(response, 200, { googleEnabled: false, user: null, broadcastEnabled: false });
     }
@@ -339,6 +341,26 @@ export function createAdminApi({
       if (lineAction) {
         if (!(scoped ? scoped.canSendLine : ["owner", "operator"].includes(user.role))) {
           return error(response, 403, "บัญชีนี้ไม่มีสิทธิ์ส่ง Broadcast");
+        }
+        if (action === "simulation-alerts") {
+          if (params.size) return error(response, 400, "ไม่รองรับพารามิเตอร์นี้");
+          const readOnly = request.method === "GET";
+          const [status, result] = await simulationAlerts({
+            store: simulationStore, now, baseUrl: flexEnv.LINE_PUBLIC_BASE_URL, readOnly,
+            body: readOnly ? null : await readObject(request),
+            available: Boolean(sender && testEnabled && (standalone || await store.getBroadcastSetting())),
+            send: async (card, id) => {
+              if (standalone) return deliver(card.flexMessage, id);
+              const reservation = await store.reserveBroadcast({ id, actor: user, scenario: card.logScenario, message: card.flexMessage });
+              if (!reservation.claimed || !isDeepStrictEqual(reservation.message, card.flexMessage)) {
+                return { status: "unknown", error: "ตรวจประวัติก่อนส่งอีกครั้ง" };
+              }
+              const outcome = await deliver(card.flexMessage, id);
+              await store.completeBroadcast({ id, lease: reservation.lease, ...outcome });
+              return outcome;
+            },
+          });
+          return json(response, status, result);
         }
         if (action === "preview") return await preview(params, response);
         return await broadcast(request, response, params, user, startedAt);

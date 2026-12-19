@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { APP_NAME, MONITORING } from "../../src/config.js";
+import { bangBuaBand, usesBangBuaPolicy } from "../../src/lib/bangBua.js";
 import { createLineSender, permitsLineDelivery } from "../line.js";
 import { monitoringConfig } from "../services/config.js";
 import { buildLineFlex } from "./flex-message.js";
@@ -61,6 +62,9 @@ function validateFreshMeasurement(measurement, now, maxAgeMs) {
 }
 
 function classifyWaterBand(measurement, previousBand, hysteresis) {
+  if (usesBangBuaPolicy(measurement)) {
+    return bangBuaBand(measurement.waterLevel * 100, previousBand);
+  }
   const { waterLevel, warningLevel, criticalLevel, verticalDatum } = measurement;
   const hasWarning = Number.isFinite(warningLevel);
   const hasCritical = Number.isFinite(criticalLevel);

@@ -190,9 +190,9 @@ test("LINE simulation sends only the selected built-in synthetic message to its 
   assert.equal(warning.headers["Cache-Control"], "no-store");
   assert.equal(warning.body.status, "accepted");
   assert.match(warning.body.message, /^\[ทดสอบจำลอง\] ถึงเกณฑ์เตือน\nข้อมูลสังเคราะห์/);
-  assert.match(warning.body.message, /ระดับน้ำ 0\.90 ม\.รทก\./);
+  assert.match(warning.body.message, /ระดับน้ำ 0\.70 ม\.รทก\./);
   assert.match(overflow.body.message, /^\[ทดสอบจำลอง\] น้ำล้นขอบคลอง\nข้อมูลสังเคราะห์/);
-  assert.match(overflow.body.message, /ระดับน้ำ 1\.15 ม\.รทก\./);
+  assert.match(overflow.body.message, /ระดับน้ำ 0\.95 ม\.รทก\./);
   assert.equal(f.calls.length, 2);
 
   for (const [index, result] of [warning, overflow].entries()) {
@@ -277,7 +277,7 @@ test("hosted preview does not push and hosted sends require the dedicated Bearer
   };
   const preview = await f.call({ ...remote, path: "/api/simulation-test" });
   assert.equal(preview.status, 200);
-  assert.equal(preview.body.steps[0].waterLevel, 0.9);
+  assert.equal(preview.body.steps[0].waterLevel, 0.7);
   assert.match(preview.body.flexMessage.altText, /^\[ทดสอบจำลอง\]/);
   assert.equal(f.calls.length, 0);
 
@@ -326,7 +326,7 @@ test("simulation uses the optional test recipient on localhost and falls back to
 test("simulation Flex preview never pushes and matches the exact warning, overflow and daily LINE payloads", async () => {
   const f = fixture({ env: { ...testEnv, LINE_PUBLIC_BASE_URL: "https://flood.example.com" } });
   const headers = { origin: undefined, authorization: `Bearer ${testEnv.LINE_ALERT_API_KEY}` };
-  for (const [scenario, level, kind, stage] of [["warning", 0.9, "warning", -10], ["overflow", 1.15, "critical", 15], ["daily", 0.7, "daily", -30]]) {
+  for (const [scenario, level, kind, stage] of [["warning", 0.7, "warning", -10], ["overflow", 0.95, "critical", 15], ["daily", 0.5, "daily", -30]]) {
     const query = `?scenario=${scenario}&format=flex`;
     const before = f.calls.length;
     const preview = await f.call({ path: "/api/simulation-test", query, headers: { origin: undefined } });

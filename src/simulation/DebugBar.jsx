@@ -12,7 +12,7 @@ const defaultSensor = { river: "river", rainfall: "hour1" };
 const mirrored = ["water", "river", "map", "history", "rainfall", "wind"];
 
 export function ReadingEditor({ kind, selector }) {
-  const { snapshot, input, samples, riverBank, apply, clear, dashboard } = useDebug();
+  const { snapshot, input, samples, riverBank, apply, clear, dashboard, alerts } = useDebug();
   const rain = useSceneRain(site[kind], dashboard.now);
   const water = kind === "water";
   const level = water || kind === "river";
@@ -22,7 +22,7 @@ export function ReadingEditor({ kind, selector }) {
   const current = level ? snapshot[kind]?.waterLevel : site[kind] ? rain.mm : siteRain(snapshot, kind)?.[kind];
   const base = water ? input.bankCm / 100 : riverBank;
   const manual = kind.startsWith("hour") ? samples.rainfall?.values[kind] !== undefined
-    : water ? input.source !== "station" : !!samples[kind];
+    : water ? input.source !== "example" : !!samples[kind];
   const [draft, setDraft] = useState(null);
   const [bankDraft, setBankDraft] = useState(null);
   const text = draft ?? (Number.isFinite(current) ? current.toFixed(digits) : "");
@@ -31,6 +31,7 @@ export function ReadingEditor({ kind, selector }) {
   const bank = level ? parseReading(kind, bankText) : null;
   const badBank = level && bank === null;
   const invalid = reading === null || badBank;
+  const blocked = water && (alerts.busy || alerts.loading);
   const id = "debug-" + kind;
   const hint = id + "-hint";
   const missingBank = level && (!Number.isFinite(snapshot[kind]?.bank) || (water && input.source === "example"));
@@ -42,9 +43,9 @@ export function ReadingEditor({ kind, selector }) {
 
   return (
     <form className={selector ? "debug-quick" : "debug-field"} noValidate
-      onSubmit={event => { event.preventDefault(); if (!invalid) submit(reading); }}>
+      onSubmit={event => { event.preventDefault(); if (!invalid && !blocked) submit(reading); }}>
       {selector || <label htmlFor={id}>{name}
-        <small>{manual ? "ค่าทดสอบ" : "API"} · {formatNumber(current, digits)} {unit}</small>
+        <small>{manual ? "ค่าทดสอบ" : "ค่าเริ่มต้น"} · {formatNumber(current, digits)} {unit}</small>
       </label>}
       <div className="debug-numeric">
         <input id={id} aria-label={name} type="number" min={min} max={max} step={step}
@@ -58,16 +59,16 @@ export function ReadingEditor({ kind, selector }) {
           value={bankText} onChange={event => setBankDraft(event.target.value)} aria-invalid={badBank} aria-describedby={hint} />
         <span>ม.</span>
       </label>}
-      <Button type="submit" variant="primary" disabled={invalid}>ใช้ค่า</Button>
-      {!selector && <Button aria-label={"คืนค่า API " + name} title="คืนค่า API เฉพาะช่องนี้"
+      <Button type="submit" variant="primary" disabled={invalid || blocked}>ใช้ค่า</Button>
+      {!selector && <Button aria-label={"คืนค่าเริ่มต้น " + name} title="คืนค่าเริ่มต้น เฉพาะช่องนี้"
         disabled={!manual && draft === null && bankDraft === null} onClick={() => {
           clear(kind); setDraft(null); setBankDraft(null);
-        }}><RotateCcw size={16} /> API</Button>}
+        }}><RotateCcw size={16} /> คืนค่า</Button>}
       {selector && level && <div className="debug-presets" role="group" aria-label="ระดับเทียบตลิ่ง">
         <span>เทียบตลิ่ง {base.toFixed(2)} ม.{missingBank && " (สมมติ)"}</span>
         {(water ? [0, 15, 25, 40, 55] : [0, 15, 25, 40]).map(cm => {
           const next = (Math.round(base * 100) + cm) / 100;
-          return <Button key={cm} disabled={next < min || next > max} aria-pressed={current === next && draft === null}
+          return <Button key={cm} disabled={blocked || next < min || next > max} aria-pressed={current === next && draft === null}
             title={cm ? `ล้นตลิ่ง ${cm} ซม.` : "เสมอตลิ่ง"} onClick={() => submit(next)}>
             {cm ? "+" + cm : "เสมอ"}
           </Button>;
@@ -98,26 +99,28 @@ export function RoadSummary() {
 }
 
 export function DebugBar({ section }) {
-  const { reset, input, isTest, live, road } = useDebug();
-  const [expanded, setExpanded] = useState(() => !["line", "history", "wind"].includes(section)
+  const { reset, alerts, road } = useDebug();
+  const [expanded, setExpanded] = useState(() => section === "line" || !["history", "wind"].includes(section)
     && !window.matchMedia("(max-width: 40rem)").matches);
   const editable = section !== "sensors";
-  const example = input.source === "example";
+
   return (
     <section aria-label="เครื่องมือ Debug" className="debug-bar">
       <div className="debug-head">
         <div className="debug-mode"><FlaskConical size={18} /> โหมดทดสอบ</div>
-        <span className="debug-source" role="status">{example
-          ? live.query.isPending ? "กำลังโหลด API · แสดงตัวอย่าง" : "คลองใช้ค่าตัวอย่าง · ข้อมูลสดไม่พร้อม"
-          : isTest ? "ใช้ค่าทดสอบร่วมทุกหน้า" : "ใช้ค่าจาก API"}</span>
+        <span className="debug-source">ใช้ข้อมูลจำลองเท่านั้น</span>
         <div className="debug-actions">
           {editable && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
             <SlidersHorizontal size={16} /> ปรับค่า <ChevronDown size={14} />
           </button>}
-          <button type="button" onClick={reset}><RotateCcw size={16} /> คืนค่า API</button>
+          <button type="button" onClick={reset}><RotateCcw size={16} /> คืนค่าเริ่มต้น</button>
           <Link to={mirrored.includes(section) ? "/" + section : "/"}>ดูเว็บจริง <ArrowRight size={15} /></Link>
         </div>
       </div>
+      {(alerts.enabled || alerts.busy || alerts.notice) && <div className="debug-line-state" role="status">
+        {alerts.enabled && <Link to="/simulation/line">เปิดส่ง LINE จริงเมื่อค่าจำลองถึงเกณฑ์ · จัดการ</Link>}
+        {alerts.busy ? "กำลังบันทึกและตรวจเกณฑ์…" : alerts.notice}
+      </div>}
       {editable && expanded && <QuickInput section={section} />}
       {editable && <div className="debug-links" data-expanded={expanded}>
         <Link to="/simulation/campus" aria-label="ดูผังน้ำท่วม SPU">

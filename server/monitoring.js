@@ -90,7 +90,7 @@ export function createMonitoringService({
     store = createMonitoringStore(env.MONITORING_STORE_FILE, { now });
   }
 
-  const { getWaterResult, getStatus } = createSourceManager({ providers, config, now, cache, store, log });
+  const { getWaterResult, getStatus } = createSourceManager({ providers, config, now, cache, store, log, getHistoryResult });
   const cooldowns = new Map();
 
   async function readCachedData({ key, refreshMs, load, canUse, limitToUpstreamExpiry = false }) {

@@ -41,3 +41,18 @@ test("only bounded canonical numeric samples can produce a debug Flex card", () 
     assert.equal(buildDebugCard(malformed), null);
   }
 });
+
+test("legacy samples use current thresholds and only falling 76–79 cm can hold critical", () => {
+  const legacy = cm => [cm, 80, -120, "", 80, 100, 288, 280, 182, 0].join(",");
+  assert.equal(buildDebugCard(legacy(70)).band, "warning");
+  assert.equal(buildDebugCard(legacy(80)).band, "critical");
+  assert.equal(buildDebugCard(legacy(79)).band, "warning");
+  const held = buildDebugCard(legacy(79) + ",1");
+  assert.equal(held.logScenario, "overflow");
+  assert.equal(held.band, "critical");
+  assert.match(held.flexMessage.altText, /คงสถานะวิกฤตจนกว่าน้ำจะลดถึง 0\.75/);
+  assert.match(JSON.stringify(held.flexMessage.contents.header), /แจ้งเตือนสถานะวิกฤต/);
+  for (const invalid of [legacy(75) + ",1", legacy(80) + ",1", legacy(79) + ",0", legacy(79) + ",1,1"]) {
+    assert.equal(buildDebugCard(invalid), null);
+  }
+});

@@ -7,11 +7,11 @@ import { elevationUnit, formatChartTime, formatDate, formatNumber, isNumber } fr
 
 registerChartModules([LineChart, AriaComponent, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
 
-export default function HistoryChart({ data, testLevel }) {
+export default function HistoryChart({ data }) {
   const container = useRef(null);
   const unit = elevationUnit(data);
   const latest = data.points.findLast(({ waterLevel }) => isNumber(waterLevel));
-  const description = `กราฟแสดงระดับน้ำคลองย้อนหลัง (${unit}) จุดล่าสุด ${formatDate(latest?.at)} ${formatNumber(latest?.waterLevel)} ${unit}`;
+  const description = `กราฟแสดงระดับน้ำคลอง${data.simulated ? "จำลอง" : "ย้อนหลัง"} (${unit}) จุดล่าสุด ${formatDate(latest?.at)} ${formatNumber(latest?.waterLevel)} ${unit}`;
 
   useEffect(() => {
     const node = container.current;
@@ -22,10 +22,10 @@ export default function HistoryChart({ data, testLevel }) {
     const border = theme.getPropertyValue("--border").trim();
     const chart = init(node, null, { renderer: "svg", locale: "EN" });
     const series = [{
-      name: data.aggregated ? "เฉลี่ย" : "ระดับน้ำ",
+      name: data.simulated ? "ระดับน้ำจำลอง" : data.aggregated ? "เฉลี่ย" : "ระดับน้ำ",
       type: "line",
-      data: data.points.map((point) => [point.at, point.waterLevel]),
-      showSymbol: data.points.filter((point) => isNumber(point.waterLevel)).length === 1,
+      data: data.points.map((point, index) => [data.simulated ? index : point.at, point.waterLevel]),
+      showSymbol: data.simulated || data.points.filter((point) => isNumber(point.waterLevel)).length === 1,
       connectNulls: false,
       lineStyle: { width: 2.5, color: primary },
       itemStyle: { color: primary },
@@ -39,13 +39,6 @@ export default function HistoryChart({ data, testLevel }) {
         lineStyle: { color, width: 1.4, type: "dashed" }, itemStyle: { color },
       });
     }
-    if (isNumber(testLevel)) {
-      const color = "#155dc2";
-      series.push({
-        name: "ค่าทดสอบ", type: "line", data: data.points.map(({ at }) => [at, testLevel]),
-        showSymbol: data.points.length === 1, lineStyle: { width: 2, type: "dashed", color }, itemStyle: { color },
-      });
-    }
     chart.setOption({
       animation: false,
       aria: { enabled: true, label: { description } },
@@ -56,13 +49,18 @@ export default function HistoryChart({ data, testLevel }) {
         trigger: "axis", confine: true, renderMode: "richText",
         formatter(items) {
           if (!items.length) return "";
-          return [formatDate(items[0].value[0]), ...items.map((item) => {
+          const index = items[0].dataIndex;
+          const heading = data.simulated ? `ครั้งที่ ${index + 1} · ${formatDate(data.points[index].at)}` : formatDate(items[0].value[0]);
+          return [heading, ...items.map((item) => {
             const value = item.value[1];
             return `${item.seriesName}  ${isNumber(value) ? formatNumber(value, 3) + " " + unit : "ไม่มีข้อมูล"}`;
           })].join("\n");
         },
       },
-      xAxis: {
+      xAxis: data.simulated ? {
+        type: "category", data: data.points.map((_, index) => String(index + 1)),
+        axisLabel: { hideOverlap: true }, axisLine: { lineStyle: { color: border } },
+      } : {
         type: "time", axisLabel: { hideOverlap: true, formatter: (value) => formatChartTime(value, data.hours) },
         axisLine: { lineStyle: { color: border } },
       },
@@ -76,7 +74,7 @@ export default function HistoryChart({ data, testLevel }) {
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(node);
     return () => { observer.disconnect(); chart.dispose(); };
-  }, [data, description, unit, testLevel]);
+  }, [data, description, unit]);
 
   return <div className="history-chart" ref={container} role="img" aria-label={description} />;
 }

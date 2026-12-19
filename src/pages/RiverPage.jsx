@@ -3,11 +3,13 @@ import { MONITORING } from "@/config";
 import { POPNIX_PAGES } from "@/data-sources";
 import { useDashboard } from "@/data/dashboard";
 import { useSceneRain } from "@/data/sceneRain";
+import { useDebug } from "@/simulation/DebugContext";
 import { formatDate, isNumber } from "@/lib/format";
 import { Attribution, LiveDataNotice, PageHeading, Panel, QueryState } from "@/components/Monitoring";
 import { WaterwayScene } from "@/components/WaterwayScene";
 
 export function RiverPage() {
+  const debug = useDebug();
   const { query, snapshot, now } = useDashboard();
   const { river, name } = MONITORING.riverStation;
   const station = snapshot?.river;
@@ -17,13 +19,13 @@ export function RiverPage() {
     <div className="page-stack">
       <PageHeading
         title={river}
-        action={(
+        action={!debug && (
           <a className="text-link" href={POPNIX_PAGES.chaoPhraya} target="_blank" rel="noreferrer">
             ดูแม่น้ำเจ้าพระยาที่ POPNIX <ExternalLink size={15} aria-hidden="true" />
           </a>
         )}
       >
-        {name} · กรุงเทพมหานคร
+        {name} · กรุงเทพมหานคร{debug && " · ค่าจำลอง"}
       </PageHeading>
       {station ? (
         <>
@@ -36,7 +38,7 @@ export function RiverPage() {
           <QueryState query={query} emptyTitle="ไม่พบสถานีปากคลองตลาดในข้อมูลแม่น้ำเจ้าพระยา" />
         </Panel>
       )}
-      <Attribution source={station?.simulated ? "simulation" : undefined} sourceUrl={POPNIX_PAGES.chaoPhraya} agency={station?.agency} extra />
+      <Attribution source={debug ? "simulation" : undefined} sourceUrl={POPNIX_PAGES.chaoPhraya} agency={station?.agency} extra />
     </div>
   );
 }

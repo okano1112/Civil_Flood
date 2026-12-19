@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { QueryClient } from "@tanstack/react-query";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
-  dashboardQueryOptions, displayDashboard, historyQueryOptions, liveStatus, nearbyRainfall,
+  dashboardQueryOptions, displayDashboard, historyQueryOptions, liveStatus, nearbyRainfall, useDashboard,
 } from "../src/data/dashboard.js";
+import { useSceneRain } from "../src/data/sceneRain.js";
+import { DebugContext } from "../src/simulation/DebugContext.js";
 import { elevationUnit } from "../src/lib/format.js";
 
 // Synthetic observations exercise presentation and caching without contacting any provider.
@@ -46,6 +50,30 @@ const snapshot = {
     }],
   },
 };
+
+test("simulation never reads a cached live dashboard or falls back to live rain for a missing test sensor", () => {
+  const client = new QueryClient();
+  const publicKey = dashboardQueryOptions().queryKey;
+  const cached = { get water() { throw new Error("read live station in simulation"); } };
+  client.setQueryData(publicKey, cached);
+  client.setQueryData(["scene-rain", "river"], { observation: { measuredAt: now, mm: 12 } });
+  const debug = { dashboard: { snapshot: { water: { waterLevel: 0.82 } }, now }, rain: { canal: { mm: 0 } } };
+  function Probe() {
+    const dashboard = useDashboard();
+    const canal = useSceneRain("canal", now);
+    const river = useSceneRain("river", now);
+    assert.equal(dashboard, debug.dashboard);
+    assert.equal(canal.kind, "dry");
+    assert.equal(river.kind, "unavailable");
+    assert.equal(river.mm, undefined);
+    return null;
+  }
+  renderToStaticMarkup(createElement(QueryClientProvider, { client },
+    createElement(DebugContext.Provider, { value: debug }, createElement(Probe))));
+  assert.equal(client.getQueryData(publicKey), cached);
+  assert.equal(client.getQueryData(["scene-rain", "river"]).observation.mm, 12);
+  client.clear();
+});
 
 test("reads display age from measurement deadlines even when a cached response says fresh", () => {
   assert.equal(liveStatus(snapshot.water, now), "fresh");

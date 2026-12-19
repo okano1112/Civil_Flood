@@ -22,7 +22,7 @@ const client = new QueryClient();
 function RequireAdmin({ children }) {
   const { session, simulationSession, checking, canSimulate } = useAdminSession("simulation");
   if (checking) return <Loading title="กำลังตรวจสอบสิทธิ์" />;
-  if (canSimulate) return children;
+  if (canSimulate) return children(!!(simulationSession.data?.canSendLine || session.data?.broadcastEnabled));
   if (session.isError && simulationSession.isError) {
     return (
       <EmptyState error title="ตรวจสอบสิทธิ์ไม่สำเร็จ" retry={() => Promise.all([session.refetch(), simulationSession.refetch()])}>
@@ -54,7 +54,7 @@ createRoot(document.getElementById("root")).render(
           <Suspense fallback={<Loading title="กำลังเปิดหน้า" />}>
             <Routes>
               {monitoringPages}
-              <Route path="simulation/*" element={<RequireAdmin><SimulationPage pages={monitoringPages} /></RequireAdmin>} />
+              <Route path="simulation/*" element={<RequireAdmin>{canSend => <SimulationPage pages={monitoringPages} canSend={canSend} />}</RequireAdmin>} />
               <Route path="simulation-test" element={<SimulationTestPage />} />
               <Route path="admin" element={<AdminPage />} />
               <Route path="*" element={<PageHeading title="ไม่พบหน้านี้"><Link className="text-link" to="/">กลับหน้าภาพรวม</Link></PageHeading>} />

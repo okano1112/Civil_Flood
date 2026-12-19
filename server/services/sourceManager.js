@@ -1,6 +1,7 @@
 import { STATION_ID } from "../providers/popnix.js";
 import { ProviderError } from "../providers/http.js";
 import { validateWater, waterStatus } from "./validation.js";
+import { applyBangBuaPolicy, bangBuaBand, CRITICAL_CM, isBangBuaStation, RELEASE_CM } from "../../src/lib/bangBua.js";
 
 const FORBIDDEN_COOLDOWN_MS = 60 * 60_000;
 const RATE_LIMIT_COOLDOWN_MS = 60_000;
@@ -64,15 +65,49 @@ export function retryDeadline(error, now, failureCount) {
   return Math.max(now + delay, error.retryAt ?? 0);
 }
 
-export function createSourceManager({ providers, config, now, cache, store, log }) {
+export function createSourceManager({ providers, config, now, cache, store, log, getHistoryResult }) {
   const { sources, preferredSource, freshWaterSeconds, maxWaterSeconds, waterRefreshMs } = config;
   const lastKnownGood = new Map();
   const staleReadings = new Map();
   const providerHealth = new Map();
   let restorePromise;
   let lastSuccessfulAt = null;
+  let lastBand;
   const freshMs = freshWaterSeconds * 1000;
   const displayMs = maxWaterSeconds * 1000;
+
+  // A cold serverless instance can recover the direction from the last decisive
+  // observation. Avoid an extra lookup outside the narrow hysteresis interval.
+  async function previousBand(measurement, measuredAt) {
+    if (lastBand?.at === measuredAt) return lastBand.previous;
+    const prior = lastBand?.at < measuredAt ? lastBand : null;
+    const cm = measurement.waterLevel * 100;
+    if (cm > RELEASE_CM && cm < CRITICAL_CM && measurement.source === "popnix"
+      && getHistoryResult && (!prior || measuredAt - prior.at > freshMs)) {
+      let timer;
+      try {
+        const history = await Promise.race([
+          getHistoryResult(24),
+          new Promise(resolve => { timer = setTimeout(resolve, 1200); }),
+        ]);
+        const series = history?.value;
+        if (isBangBuaStation(series) && !series.aggregated && series.source === "popnix") {
+          const decisive = series.points.findLast(point => {
+            const at = Date.parse(point.measuredAt);
+            const level = point.waterLevel * 100;
+            return at < measuredAt && (!prior || at > prior.at) && Number.isFinite(point.waterLevel)
+              && (level <= RELEASE_CM || level >= CRITICAL_CM);
+          });
+          if (decisive) return bangBuaBand(decisive.waterLevel * 100);
+        }
+      } catch {
+        // A history outage must not suppress a fresh observation.
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return prior?.band ?? "normal";
+  }
 
   async function restoreFromStore() {
     try {
@@ -228,8 +263,15 @@ export function createSourceManager({ providers, config, now, cache, store, log 
     const { measurement } = selected;
     const measuredAt = measuredTime(selected);
     const freshUntil = measuredAt + freshMs;
+    const local = isBangBuaStation(measurement);
+    const previous = local && selected === freshReading && now() < freshUntil
+      ? await previousBand(measurement, measuredAt) : undefined;
+    const reading = applyBangBuaPolicy(measurement, previous);
     const currentTime = now();
     const fresh = selected === freshReading && currentTime < freshUntil;
+    if (fresh && local && (!lastBand || measuredAt >= lastBand.at)) {
+      lastBand = { at: measuredAt, band: reading.waterStatus, previous };
+    }
     const dataStatus = fresh ? "fresh" : "stale";
     const failover = measurement.source !== preferredSource;
     if (failover) {
@@ -238,14 +280,14 @@ export function createSourceManager({ providers, config, now, cache, store, log 
 
     return {
       value: {
-        ...measurement,
+        ...reading,
         preferredSource,
         failover,
         lastSuccessfulAt,
         ageSeconds: Math.floor((currentTime - measuredAt) / 1000),
         freshUntil: iso(freshUntil),
         expiresAt: iso(measuredAt + displayMs),
-        waterStatus: fresh ? waterStatus(measurement) : "unknown",
+        waterStatus: fresh ? (local ? reading.waterStatus : waterStatus(reading)) : "unknown",
         dataStatus,
         isStale: !fresh,
       },

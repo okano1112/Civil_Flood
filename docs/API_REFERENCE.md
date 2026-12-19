@@ -33,6 +33,16 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 
 `/api/dashboard` คืน HTTP 200 และ `status` เป็น `fresh`, `partial` หรือ `unavailable` เพื่อให้หน้าเว็บใช้ชุดที่ยังตอบได้ เมื่อทั้งสามชุด unavailable และมี cooldown ที่ระบุได้ทุกชุด จะคืน `retryAt` แบบ ISO 8601 UTC และ header `Retry-After` เป็นจำนวนวินาที Endpoint รายข้อมูลคืน 503 เมื่อใช้งานไม่ได้ และ 200 พร้อม `dataStatus: "stale"` เมื่อมีข้อมูลที่ยังแสดงได้ Query ที่ผิดคืน 400 และ method ที่ผิดคืน 405 พร้อม `Allow` รายละเอียดการตั้งค่า LINE อยู่ใน [คู่มือ LINE](LINE_ALERT_SETUP.md)
 
+### แจ้งเตือนจากค่าจำลองคลองบางบัว
+
+ใช้ `/api/admin?action=simulation-alerts` ผ่านเซสชันผู้ส่งและ origin เดิมเท่านั้น ข้อมูลจำลองแยกจากการส่งค่าจริงที่ `scenario=live` เส้นทางนี้ไม่ได้อ่านข้อมูลสถานี ทุกข้อความมีป้าย **[ทดสอบจำลอง]** และส่งถึงเพื่อน LINE OA จริง
+
+- `GET` อ่าน `available`, `enabled`, `revision`, `band`, `canalCm` และ `last` โดยไม่ส่งข้อความ เมื่อยังไม่มีข้อมูล `revision` จะเป็น `null`
+- `POST` ส่ง JSON ที่มี `revision` ล่าสุดและ `op` เป็น `enable` หลังยืนยันเปิดส่ง หรือ `disable` เพื่อหยุด ทั้งสองคำสั่งไม่ส่งการ์ด
+- เมื่อเปิดแล้ว `POST` ที่มี `op` เป็น `apply` ต้องมี `revision` และ `sample` จาก [encodeDebugSample](../simulation-test/debug-card.js) ใช้ข้อมูลชุดเดียวกับตัวอย่างการ์ดจำลอง เซิร์ฟเวอร์คำนวณสถานะใหม่จากระดับคลองและสถานะที่บันทึกไว้ ค่าล่าสุดที่ผ่านการตรวจสอบใช้แทนค่าก่อนหน้า หากข้อมูลซ้ำจากหลายแท็บ HTTP 409 ให้โหลดสถานะล่าสุดก่อนทำรายการใหม่ ห้ามส่งซ้ำอัตโนมัติ
+- เฝ้าระวังขาขึ้นที่ 0.70 วิกฤตเมื่อแตะ 0.80 ปลดวิกฤตเมื่อถึง 0.75 ม.รทก. หรือต่ำกว่า แจ้งเฉพาะเมื่อเปลี่ยนไปยังระดับที่สูงขึ้น กระโดดจากปกติไปวิกฤตส่งครั้งเดียว คำตอบ `triggered` ระบุว่าถึงเงื่อนไข ส่วน `last.status` เป็น `accepted` เมื่อ LINE รับคำขอแล้ว หาก `recorded` เป็น false ให้เก็บเลขคำขอและตรวจสอบก่อนส่งซ้ำ
+- ค่าที่รับและสถานะการเปิดเก็บใน Vercel Blob ส่วนตัวผ่าน `BLOB_STORE_ID` บน Production แม้ปิดเว็บ ระบบทำงานเมื่อมีคำขอเข้ามาเท่านั้น การปิดแท็บก่อนส่งคำขอถึงเซิร์ฟเวอร์อาจทำให้คำขอไม่สำเร็จ
+
 ### จำลองน้ำล้น
 
 ที่ `/admin` ให้ใช้ชื่อผู้ใช้และรหัสผ่านหรือบัญชี Google ที่ได้รับสิทธิ์ แล้วเปิดลิงก์ในเบราว์เซอร์เดียวกัน เซิร์ฟเวอร์ตรวจคุกกี้และสิทธิ์ปัจจุบันทุกครั้ง
@@ -45,6 +55,7 @@ Frontend เรียก API ของแอปบน origin เดียวก�
 
 ### ฟิลด์ที่ใช้ใน Dashboard
 
+- คลองบางบัวหมายเลข 22 หน่วย ม.รทก. ใช้ `warningLevel` 0.70, `criticalLevel` 0.80 และ `criticalReleaseLevel` 0.75 ตามเกณฑ์ BimClub ระดับอ้างอิงเดิมอยู่ใน `providerWarningLevel` และ `providerCriticalLevel`
 - `water` มี `stationId` แบบ string สำหรับระบุสถานีในแอป, `providerStationId`, `stationName`, `latitude`, `longitude`, `source`, `preferredSource` และ `failover` ค่า `waterLevel`, `warningLevel`, `criticalLevel`, `bankLevel`, `leftBankLevel`, `rightBankLevel`, `bedLevel` ใช้ `unit` และ `verticalDatum` ของรายการเดียวกัน โดยแต่ละค่าอาจเป็น `null`
 - `measuredAt` คือเวลาวัด, `fetchedAt` คือเวลาที่ backend อ่านผล, `lastSuccessfulAt` คือเวลาที่ backend อ่านผลสดสำเร็จ และ `ageSeconds` คืออายุ ณ เวลาประกอบ response ให้คำนวณอายุขณะแสดงผลจาก `measuredAt` กับเวลาปัจจุบัน วันที่ใช้ ISO 8601 UTC และแสดงแก่ผู้ใช้ด้วยเขตเวลา `Asia/Bangkok`
 - `dataStatus` เป็น `fresh`, `stale` หรือ `unavailable` ส่วน `waterStatus` แยกสถานะระดับน้ำ เช่น `normal`, `warning`, `critical` หรือ `unknown` ข้อมูล stale ไม่มีสถานะความปลอดภัยปัจจุบัน เส้นตาย `freshUntil` และ `expiresAt` ใช้ปรับสถานะระหว่างรอ refresh

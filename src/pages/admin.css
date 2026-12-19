@@ -201,3 +201,19 @@
   .admin-print-document .admin-table thead { display: table-header-group; }
   .admin-print-document .status-pill { padding: 0; color: black; background: none; font-weight: 600; }
 }
+
+.simulation-alerts {
+  display: grid;
+  gap: .55rem;
+  border: 1px solid var(--border);
+  border-radius: .7rem;
+  padding: .9rem;
+  margin-bottom: 1rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.simulation-alerts p { color: var(--muted); font-size: .9rem; }
+.simulation-alerts[data-active=true] { background: var(--primary-soft); border-color: var(--primary); }
+.simulation-alerts[data-active=true] strong { color: var(--primary-hover); }
+.simulation-alerts .button, .admin-delivery-details .simulation-test-broadcast > .button { width: 100%; }
+.admin-card-source .button { white-space: normal; text-align: center; }

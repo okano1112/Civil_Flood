@@ -138,7 +138,7 @@ function usePrintReport() {
 }
 
 function LineSection({ broadcastEnabled, standalone }) {
-  const [scenario, setScenario] = useState(standalone ? "warning" : "live");
+  const scenario = "live";
   const queryClient = useQueryClient();
   const preview = useQuery({
     queryKey: ["admin", "preview", scenario, standalone],
@@ -148,42 +148,30 @@ function LineSection({ broadcastEnabled, standalone }) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const live = scenario === "live";
   const card = preview.isSuccess && !preview.isFetching && preview.data?.scenario === scenario ? preview.data : null;
   const ready = card?.deliveryConfigured && broadcastEnabled;
   return (
-    <Panel title="ส่งการ์ด LINE" className="admin-delivery">
+    <Panel title="ส่ง LINE จากสถานีจริง" className="admin-delivery">
       <div className="admin-card-source">
-        <fieldset className="range-options admin-fields">
-          <legend className="sr-only">แหล่งข้อมูลการ์ด LINE</legend>
-          <button type="button" aria-pressed={live} onClick={() => setScenario("live")}>ค่าจริงจากสถานี</button>
-          <button type="button" aria-pressed={!live} onClick={() => setScenario("warning")}>ข้อมูลจำลอง</button>
-        </fieldset>
-        <Button disabled={preview.isFetching} onClick={() => preview.refetch()}>โหลดตัวอย่างใหม่</Button>
+        <Link className="button" to="/simulation/line"><FlaskConical size={17} /> ค่าจำลอง · ส่งเมื่อถึงระดับหรือส่งทันที</Link>
+        <Button disabled={preview.isFetching} onClick={() => preview.refetch()}>โหลดค่าล่าสุด</Button>
       </div>
-      {!live && (
-        <fieldset className="range-options admin-fields">
-          <legend className="sr-only">สถานการณ์จำลอง</legend>
-          {Object.entries(scenarios).filter(([id]) => id !== "live").map(([id, label]) => (
-            <button type="button" aria-pressed={scenario === id} onClick={() => setScenario(id)} key={id}>{label}</button>
-          ))}
-        </fieldset>
-      )}
       {preview.isFetching ? <EmptyState title="กำลังเตรียมตัวอย่างการ์ด" loading />
         : preview.isError ? <RequestNotice query={preview} /> : card?.flexMessage && card.previewId ? (
           <div className="admin-line-preview">
-            <FlexPayload message={card.flexMessage} label={live ? "ตัวอย่างจากสถานี" : "ตัวอย่างจำลอง"} />
+            <FlexPayload message={card.flexMessage} label="ตัวอย่างจากสถานี" />
             <section className="admin-delivery-details" aria-label="ตรวจสอบก่อนส่ง">
               <h3>ตรวจสอบก่อนส่ง</h3>
               <dl>
-                <div><dt>แหล่งข้อมูล</dt><dd>{live ? `คลองบางบัว · ${card.source === "bma" ? "กทม." : "POPNIX"}` : "ข้อมูลจำลอง มีป้าย [ทดสอบจำลอง]"}</dd></div>
-                <div><dt>{live ? "ค่าที่จะส่ง" : "สถานการณ์"}</dt><dd>{card.label}</dd></div>
+                <div><dt>แหล่งข้อมูล</dt><dd>คลองบางบัว · {card.source === "bma" ? "กทม." : "POPNIX"}</dd></div>
+                <div><dt>ค่าที่จะส่ง</dt><dd>{card.label}</dd></div>
                 <div><dt>ผู้รับ</dt><dd>เพื่อนทั้งหมดของ LINE OA ที่รับข้อความได้</dd></div>
               </dl>
-              <p className="panel-note">{live ? "ถ้าค่าสถานีเปลี่ยน ระบบจะหยุดให้ตรวจตัวอย่างใหม่" : "เมื่อยืนยัน เพื่อนจะได้รับการ์ดทดสอบจริง"} การส่งใช้โควตา LINE OA</p>
+              <p className="panel-note">ถ้าค่าสถานีเปลี่ยน ระบบจะหยุดให้ตรวจตัวอย่างใหม่ การส่งใช้โควตา LINE OA</p>
               {ready ? (
                 <BroadcastConfirmation
                   key={card.previewId}
+                  triggerLabel="ส่งค่าปัจจุบันจากสถานี"
                   scenario={scenario}
                   label={card.label}
                   previewId={card.previewId}
@@ -197,7 +185,6 @@ function LineSection({ broadcastEnabled, standalone }) {
               {standalone
                 ? <p className="panel-note">บัญชีนี้ไม่มีประวัติการส่งในฐานข้อมูล กรุณาเก็บเลขคำขอหลังส่ง</p>
                 : <Link className="text-link" to="/admin?tab=events">ตรวจประวัติส่ง LINE</Link>}
-              {!live && <Link className="text-link" to="/simulation/line">กำหนดค่าทดสอบเองใน LINE API</Link>}
             </section>
           </div>
         ) : <EmptyState error title="ไม่มีตัวอย่างการ์ด" retry={() => preview.refetch()} />}
