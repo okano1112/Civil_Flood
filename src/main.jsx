@@ -12,6 +12,7 @@ import { OverviewPage } from "@/pages/OverviewPage";
 import { RiverPage } from "@/pages/RiverPage";
 import { WaterPage } from "@/pages/WaterPage";
 import { RainfallPage, WindPage } from "@/pages/WeatherPages";
+const Model3DPage = lazy(() => import("@/pages/Model3DPage"));
 
 const MapPage = lazy(() => import("@/pages/MapPage"));
 const SimulationPage = lazy(() => import("@/pages/SimulationPage"));
@@ -40,6 +41,7 @@ const monitoringPages = (
     <Route path="water" element={<WaterPage />} />
     <Route path="river" element={<RiverPage />} />
     <Route path="map" element={<MapPage />} />
+    <Route path="campus-3d" element={<Model3DPage />} />
     <Route path="history" element={<HistoryPage />} />
     <Route path="rainfall" element={<RainfallPage />} />
     <Route path="wind" element={<WindPage />} />

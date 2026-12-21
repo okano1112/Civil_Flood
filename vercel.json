@@ -13,6 +13,17 @@
       "maxDuration": 20
     }
   },
+  "headers": [
+    {
+      "source": "/model/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, stale-while-revalidate=86400"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/api/admin", "destination": "/api/simulation-test?__admin_route=1" },
     { "source": "/api/dashboard", "destination": "/api/monitoring?__monitoring_path=/api/dashboard" },
@@ -22,7 +33,7 @@
     { "source": "/api/water-level/history", "destination": "/api/monitoring?__monitoring_path=/api/water-level/history" },
     { "source": "/api/water-level/latest", "destination": "/api/monitoring?__monitoring_path=/api/water-level/latest" },
     {
-      "source": "/((?!api(?:/|$)|assets(?:/|$)|line(?:/|$)|(?:bimclub-logo|spu-logo)\\.png$).*)",
+      "source": "/((?!api(?:/|$)|assets(?:/|$)|line(?:/|$)|model(?:/|$)|(?:bimclub-logo|spu-logo)\\.png$).*)",
       "destination": "/index.html"
     }
   ],

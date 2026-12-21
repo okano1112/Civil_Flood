@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { Activity, Building2, ChartNoAxesCombined, CloudRain, FlaskConical, LayoutGrid, MapPin, Menu, Send, Settings, SlidersHorizontal, Waves, Wind } from "lucide-react";
+import { Activity,Box, Building2, ChartNoAxesCombined, CloudRain, FlaskConical, LayoutGrid, MapPin, Menu, Send, Settings, SlidersHorizontal, Waves, Wind } from "lucide-react";
 import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
 import { APP_NAME } from "@/config";
 import { useAdminSession } from "@/data/admin";
@@ -12,9 +12,11 @@ const liveLinks = [
   { to: "/water", label: "คลองบางบัว", icon: Activity },
   { to: "/river", label: "แม่น้ำเจ้าพระยา", icon: Waves },
   { to: "/map", label: "แผนที่สถานี", icon: MapPin },
+  { to: "/campus-3d", label: "โมเดล 3 มิติ SPU", icon: Box },
   { to: "/history", label: "ข้อมูลย้อนหลัง", icon: ChartNoAxesCombined },
   { to: "/rainfall", label: "ปริมาณฝน", icon: CloudRain },
   { to: "/wind", label: "แผนที่ลม", icon: Wind },
+  
 ];
 const simulationLink = { to: "/simulation", label: "ระบบสาธิตและ Debug", icon: FlaskConical };
 const compactNavigation = "(max-width: 66rem)";
