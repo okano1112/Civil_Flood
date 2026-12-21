@@ -26,3 +26,4 @@ export const HISTORY_RANGES = [
   { hours: 720, label: "30 วัน" },
 ];
 export const WINDY_ENABLED = import.meta.env?.VITE_ENABLE_WINDY !== "false";
+export const MODEL_3D_URL = '/models/campus.glb';
