@@ -1,29 +1,46 @@
-/* ─── ผูกสีกับธีมเดิม ───
-   ถ้าชื่อตัวแปรไม่ตรง จะใช้สีสำรองหลังจุลภาคแทน หน้าไม่พัง */
 .model3d {
-  --m3d-surface: var(--surface, #ffffff);  /* พื้นการ์ด */
-  --m3d-border: var(--border, #dbe3ec);    /* เส้นขอบ */
-  --m3d-text: var(--text, #0f172a);        /* ตัวอักษรหลัก */
-  --m3d-muted: var(--muted, #64748b);      /* ตัวอักษรรอง */
-  --m3d-accent: var(--accent, #0284c7);    /* สีเน้น/ปุ่ม */
-  --m3d-radius: var(--radius, 16px);       /* ความโค้งมุมการ์ด */
+  --m3d-surface: var(--card, #ffffff);
+  --m3d-border: var(--border, #dbe3ec);
+  --m3d-text: var(--foreground, #1d1d1f);
+  --m3d-muted: var(--muted-foreground, #5f6368);
+  --m3d-accent: var(--primary, #a3131a);
+  --m3d-radius: var(--radius, 16px);
 
   display: grid;
   gap: 16px;
   color: var(--m3d-text);
 }
 
+.model3d__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .model3d__title {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.45rem;
+}
+
+.model3d__scale-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: #fef2f2;
+  color: var(--m3d-accent);
+  border: 1px solid #fecaca;
 }
 
 .model3d__subtitle {
   margin: 4px 0 0;
   color: var(--m3d-muted);
+  font-size: 0.9rem;
 }
 
-.model3d__card {
+.model3d__card,
+.model3d__sim-panel {
   overflow: hidden;
   background: var(--m3d-surface);
   border: 1px solid var(--m3d-border);
@@ -35,31 +52,52 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
+  gap: 10px 12px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--m3d-border);
 }
 
-.model3d__hint {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--m3d-muted);
+.model3d__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-/* คำแนะนำแบบนิ้ว แสดงเฉพาะจอสัมผัส */
-.model3d__hint-touch {
-  display: none;
+.model3d__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: #f1f5f9;
+  color: #334155;
 }
 
-@media (pointer: coarse) {
-  .model3d__hint-mouse { display: none; }
-  .model3d__hint-touch { display: inline; }
+.model3d__badge[data-tone="normal"] {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.model3d__badge[data-tone="warning"] {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.model3d__badge[data-tone="critical"] {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 .model3d__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 6px 14px;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.84rem;
+  font-weight: 500;
   color: var(--m3d-accent);
   background: transparent;
   border: 1px solid currentColor;
@@ -67,8 +105,15 @@
   cursor: pointer;
 }
 
+.model3d__button[data-active="true"],
+.model3d__button--solid {
+  color: #ffffff;
+  background: var(--m3d-accent);
+  border-color: var(--m3d-accent);
+}
+
 .model3d__button:hover:not(:disabled) {
-  background: color-mix(in srgb, currentColor 10%, transparent);
+  opacity: 0.9;
 }
 
 .model3d__button:disabled {
@@ -78,8 +123,9 @@
 
 .model3d__stage {
   position: relative;
-  height: clamp(360px, 65vh, 680px);
+  height: clamp(380px, 62vh, 660px);
   overflow: hidden;
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%);
 }
 
 .model3d__canvas {
@@ -89,6 +135,21 @@
 
 .model3d__canvas canvas {
   display: block;
+}
+
+.model3d__pick-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #ffffff;
+  font-size: 0.85rem;
+  pointer-events: none;
+  z-index: 3;
+  text-align: center;
 }
 
 .model3d__overlay {
@@ -101,4 +162,298 @@
   gap: 12px;
   color: var(--m3d-muted);
   background: var(--m3d-surface);
+  z-index: 4;
+}
+
+.model3d__error-detail {
+  max-width: 90%;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.model3d__hint-bar {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 0.81rem;
+  color: var(--m3d-muted);
+  border-top: 1px solid var(--m3d-border);
+}
+
+.model3d__hint-touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .model3d__hint-mouse {
+    display: none;
+  }
+  .model3d__hint-touch {
+    display: inline;
+  }
+}
+
+.model3d__sim-panel {
+  padding: 16px;
+  display: grid;
+  gap: 16px;
+}
+
+.model3d__sim-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.model3d__sim-title {
+  margin: 0;
+  font-size: 1.02rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.model3d__sim-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 860px) {
+  .model3d__sim-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.model3d__sim-main,
+.model3d__sim-side {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.model3d__slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.model3d__slider {
+  width: 100%;
+  accent-color: var(--m3d-accent);
+  cursor: pointer;
+}
+
+.model3d__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.model3d__chip {
+  padding: 5px 11px;
+  font: inherit;
+  font-size: 0.79rem;
+  border-radius: 999px;
+  border: 1px solid var(--m3d-border);
+  background: #f8fafc;
+  color: var(--m3d-text);
+  cursor: pointer;
+}
+
+.model3d__chip[data-active="true"] {
+  background: var(--m3d-accent);
+  border-color: var(--m3d-accent);
+  color: #ffffff;
+}
+
+.model3d__playback {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.model3d__playback-status {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--m3d-muted);
+  min-width: 3.5ch;
+  text-align: right;
+}
+
+.model3d__metrics {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.model3d__metrics > div {
+  padding: 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--m3d-border);
+}
+
+.model3d__metrics dt {
+  font-size: 0.74rem;
+  color: var(--m3d-muted);
+}
+
+.model3d__metrics dd {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.model3d__gates {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--m3d-border);
+  border-radius: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.model3d__gates legend {
+  padding: 0 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--m3d-muted);
+}
+
+.model3d__gate-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.83rem;
+  cursor: pointer;
+}
+
+.model3d__gate-item[data-overtopped="true"] strong {
+  color: #b91c1c;
+}
+
+.model3d__gate-item small {
+  margin-left: auto;
+  color: var(--m3d-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── ตารางเทียบแบบระดับพื้นถนน ก้นบ่อ และพื้นชั้น 1 ─── */
+.model3d__survey-details,
+.model3d__calibration {
+  border-top: 1px solid var(--m3d-border);
+  padding-top: 12px;
+}
+
+.model3d__survey-details summary,
+.model3d__calibration summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--m3d-text);
+  cursor: pointer;
+}
+
+.model3d__survey-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 8px;
+}
+
+.model3d__survey-card {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--m3d-border);
+  background: #f8fafc;
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+}
+
+.model3d__survey-card[data-flooded="true"] {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.model3d__survey-card[data-flooded="true"][data-category="ชั้น 1 อาคาร"] {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.model3d__survey-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.model3d__survey-cat {
+  font-size: 0.7rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.model3d__survey-name {
+  font-weight: 600;
+  color: var(--m3d-text);
+}
+
+.model3d__status-wet,
+.model3d__status-dry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.model3d__status-wet {
+  color: #0369a1;
+}
+
+.model3d__survey-card[data-category="ชั้น 1 อาคาร"] .model3d__status-wet {
+  color: #b91c1c;
+}
+
+.model3d__status-dry {
+  color: #15803d;
+}
+
+.model3d__calibration-body {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+  font-size: 0.84rem;
+}
+
+.model3d__cal-row {
+  display: grid;
+  gap: 6px;
+}
+
+.model3d__cal-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.model3d__select {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--m3d-border);
+  background: #ffffff;
+  font: inherit;
+  font-size: 0.83rem;
 }

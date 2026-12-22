@@ -1,0 +1,127 @@
+.campus3d-page,
+.campus3d-wrapper,
+.campus3d-root {
+  min-width: 0;
+}
+
+.campus3d-page > header {
+  margin-bottom: 1rem;
+}
+
+.campus3d-page > header h1 {
+  margin: 0 0 0.4rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.campus3d-page > header p {
+  margin: 0;
+  opacity: 0.8;
+}
+
+.campus3d-switch,
+.campus3d-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.campus3d-switch button,
+.campus3d-tools button,
+.campus3d-retry {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid #94a3b8;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.campus3d-switch button[aria-pressed="true"] {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: white;
+}
+
+.campus3d-tools button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.campus3d-stage {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: clamp(360px, 65vh, 720px);
+  overflow: hidden;
+  border: 1px solid #94a3b8;
+  border-radius: 0.7rem;
+  background: #e9eef3;
+}
+
+.campus3d-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.campus3d-canvas canvas {
+  display: block;
+  touch-action: none;
+}
+
+.campus3d-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  color: #172033;
+  text-align: center;
+  background: rgb(255 255 255 / 85%);
+}
+
+.campus3d-calibration {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+  padding: 0.8rem;
+  border: 1px solid #94a3b8;
+  border-radius: 0.7rem;
+}
+
+.campus3d-calibration > div {
+  flex: 1 1 220px;
+}
+
+.campus3d-plan {
+  width: min(100%, 320px);
+  height: auto;
+  background: white;
+  border-radius: 0.5rem;
+}
+
+.campus3d-note,
+.campus3d-notice {
+  margin: 0.65rem 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.campus3d-notice {
+  padding: 0.65rem;
+  border-left: 3px solid #d97706;
+  background: rgb(245 158 11 / 10%);
+}
+
+.campus3d-active .flood-legend {
+  display: none;
+}
+
+.campus3d-active .campus-playback {
+  margin-top: 0.75rem;
+}

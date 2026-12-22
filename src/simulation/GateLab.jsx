@@ -1,8 +1,9 @@
+// campus-3d-copy-paste:v1
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FlaskConical, Maximize, Minimize, Pause, Play, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { canalRoute } from "./canalRoute";
-import { CampusScene } from "./CampusScene";
+import { CampusSimulationView as CampusScene } from "./CampusSimulationView.jsx";
 import { GateProfile } from "./GateProfile";
 import { campusFlood, parseStreetMm } from "./campusFlood";
 import { FRONT_GATE, gateSettings, MAX_STREET_MM } from "./campusSurvey";
@@ -68,7 +69,7 @@ function GateCalibration({ gates, onApply }) {
   );
 }
 
-export function GateLab({ input, setInput }) {
+export function GateLab({ input, setInput, initialView = "2.5d" }) {
   const lab = useRef(null);
   const [expanded, setExpanded] = useState(false);
   const [edit, setEdit] = useState(null);
@@ -127,7 +128,7 @@ export function GateLab({ input, setInput }) {
     if (animate) {
       const panel = lab.current;
       if (expanded) panel.scrollTop = 0;
-      else if (panel.getBoundingClientRect().top < 0 || panel.querySelector(".campus-map").getBoundingClientRect().bottom > window.innerHeight) {
+      else if (panel.getBoundingClientRect().top < 0 || panel.querySelector(".campus-map, .campus3d-stage")?.getBoundingClientRect().bottom > window.innerHeight) {
         panel.scrollIntoView({ block: "start", behavior: "instant" });
       }
     }
@@ -150,7 +151,7 @@ export function GateLab({ input, setInput }) {
       </header>
       <div className="flood-content">
         <div className="flood-visual">
-          <CampusScene flood={flood} paused={paused} progress={campusProgress}>
+          <CampusScene flood={flood} paused={paused} progress={campusProgress} initialView={initialView}>
             <div className="flood-legend">
               <span>ความลึกจำลอง</span><span>0</span><span className="flood-gradient" /><span>50+ ซม.</span>
               <span className="flood-point">จุดวัดบนพื้น</span>

@@ -1,0 +1,610 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Building2,
+  CheckCircle2,
+  FlaskConical,
+  MapPin,
+  Pause,
+  Play,
+  RotateCcw,
+  SlidersHorizontal,
+  TriangleAlert,
+  Waves,
+} from "lucide-react";
+import { MODEL_3D_URL } from "../config.js";
+import { useDashboard } from "../data/dashboard.js";
+import { campusFlood } from "../simulation/campusFlood.js";
+import { FRONT_GATE, MAX_STREET_MM } from "../simulation/campusSurvey.js";
+import { canalRoute, canalSample, initialInput } from "../simulation/canalRoute.js";
+import { useDebug } from "../simulation/DebugContext.js";
+import { createModelViewer } from "../three/modelViewer.js";
+import "./Model3DPage.css";
+
+const DATUM_STORAGE_KEY = "civil_flood:model3d_datum_zero_y";
+const LOWEST_CAMPUS_ROAD_M = 0.855; // ถนนต่ำสุดภายใน ม. (จุด Taxi Drop / Grab Bike หน้าสระน้ำ)
+const NUMBER_FMT = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 1 });
+
+// ค่าระดับจริงจากไฟล์ "แบบแสดงระดับพื้นถนน, ก้นบ่อ, พื้นชั้น 1" (มาตราส่วน 1:1,000)
+const SURVEY_BENCHMARKS = [
+  { label: "ถนนพหลโยธิน หน้าประตู A (+1.021 ม.)", elevM: 1.021 },
+  { label: "สันทางเข้าหลัก ประตู A (+1.269 ม.)", elevM: 1.269 },
+  { label: "สันทางออกข้างสระน้ำ ประตู B (+1.323 ม.)", elevM: 1.323 },
+  { label: "ทางเข้าซอยบางบัว ประตู D (+1.193 ม.)", elevM: 1.193 },
+  { label: "ถนนจุดต่ำสุด Taxi Drop หน้าสระน้ำ (+0.855 ม.)", elevM: 0.855 },
+  { label: "หมุดอ้างอิง BM ข้างอาคาร 4 (+1.833 ม.)", elevM: 1.833 },
+];
+
+const SURVEY_CHECKPOINTS = [
+  { id: "pond", name: "ก้นสระน้ำหน้ามหาวิทยาลัย", category: "ก้นบ่อ", elevM: 0.047 },
+  { id: "sump10", name: "ก้นบ่อพักหลังอาคาร 10", category: "ก้นบ่อ", elevM: 0.473 },
+  { id: "taxidrop", name: "ถนนจุด Taxi Drop หน้าสระน้ำ", category: "ถนนใน ม.", elevM: 0.855 },
+  { id: "mainroad", name: "ถนนสายหลักหลังป้อมยาม–อาคาร 2", category: "ถนนใน ม.", elevM: 0.907 },
+  { id: "garden34", name: "ทางเดินโซนอาคาร 3–4–ห้องน้ำรวม", category: "ถนนใน ม.", elevM: 1.068 },
+  { id: "lot81", name: "ลานจอดรถ 8/1 (หน้าอาคาร 1–2)", category: "ถนนใน ม.", elevM: 1.172 },
+  { id: "road5", name: "ถนนหน้าอาคาร 5 – โรงอาหาร", category: "ถนนใน ม.", elevM: 1.189 },
+  { id: "canteen1", name: "พื้นชั้น 1 โภชนาการ 1 (โรงอาหาร)", category: "ชั้น 1 อาคาร", elevM: 1.201 },
+  { id: "lot82", name: "ลานจอดรถ 8/2 และถนนข้างอาคาร 9", category: "ถนนใน ม.", elevM: 1.222 },
+  { id: "bldg2", name: "พื้นชั้น 1 อาคาร 2", category: "ชั้น 1 อาคาร", elevM: 1.331 },
+  { id: "moto", name: "ลานจอดรถจักรยานยนต์ ใต้อาคาร 5", category: "ถนนใน ม.", elevM: 1.422 },
+  { id: "plaza10", name: "ลานหน้าอาคาร 10 / บ้านญี่ปุ่น", category: "ถนนใน ม.", elevM: 1.486 },
+  { id: "bldg4", name: "พื้นชั้น 1 อาคาร 4", category: "ชั้น 1 อาคาร", elevM: 1.582 },
+  { id: "activity", name: "ลานกิจกรรม (หน้าอาคาร 11)", category: "ถนนใน ม.", elevM: 1.730 },
+  { id: "bldg6", name: "พื้นชั้น 1 อาคาร 6", category: "ชั้น 1 อาคาร", elevM: 1.875 },
+  { id: "bldg3", name: "พื้นชั้น 1 อาคาร 3", category: "ชั้น 1 อาคาร", elevM: 1.939 },
+  { id: "bldg1", name: "พื้นชั้น 1 อาคาร 1", category: "ชั้น 1 อาคาร", elevM: 2.052 },
+  { id: "bldg10", name: "พื้นชั้น 1 อาคาร 10", category: "ชั้น 1 อาคาร", elevM: 2.230 },
+  { id: "bldg9", name: "พื้นชั้น 1 อาคาร 9", category: "ชั้น 1 อาคาร", elevM: 2.413 },
+  { id: "bldg5", name: "พื้นชั้น 1 อาคาร 5", category: "ชั้น 1 อาคาร", elevM: 2.591 },
+  { id: "bldg11", name: "พื้นชั้น 1 อาคาร 11", category: "ชั้น 1 อาคาร", elevM: 2.778 },
+];
+
+function readSavedDatumZeroY() {
+  try {
+    const raw = localStorage.getItem(DATUM_STORAGE_KEY);
+    if (raw === null) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export default function Model3DPage() {
+  const debug = useDebug();
+  const { snapshot } = useDashboard();
+  const station = snapshot?.water;
+
+  const mountRef = useRef(null);
+  const viewerRef = useRef(null);
+  const [status, setStatus] = useState("loading");
+  const [loadProgress, setLoadProgress] = useState(null);
+  const [errorDetail, setErrorDetail] = useState("");
+  const [modelScaleInfo, setModelScaleInfo] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+
+  // เชื่อมระบบจำลองชุดเดียวกับ SimulationPage / DebugContext
+  const baseStationInput = useMemo(() => initialInput(canalSample(station)), [station]);
+  const [localOverrides, setLocalOverrides] = useState({ roadMm: 0, excluded: [] });
+  const activeInput = debug ? debug.input : { ...baseStationInput, ...localOverrides };
+
+  const route = useMemo(() => canalRoute(activeInput), [activeInput]);
+  const { gates, targetMm, duration, direct } = route;
+  const activeFlood = targetMm > 0;
+
+  const [playing, setPlaying] = useState(false);
+  const [simProgress, setSimProgress] = useState(1);
+
+  useEffect(() => {
+    if (!playing || duration <= 0) return undefined;
+    let frameId;
+    let last = performance.now();
+    const tick = (now) => {
+      const delta = Math.min(100, now - last) / duration;
+      last = now;
+      setSimProgress((prev) => {
+        const next = Math.min(1, prev + delta);
+        if (next >= 1) setPlaying(false);
+        return next;
+      });
+      frameId = requestAnimationFrame(tick);
+    };
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [playing, duration]);
+
+  const { streetDepthMm, campusProgress } = route.frame(activeFlood ? simProgress : 0);
+  const roundedStreetMm = Math.min(MAX_STREET_MM, Math.max(0, Math.round(streetDepthMm)));
+
+  const floodModel = useMemo(
+    () => campusFlood(roundedStreetMm, route.crestMm, route.exitCrestMm, activeInput),
+    [roundedStreetMm, route.crestMm, route.exitCrestMm, activeInput],
+  );
+  const flood = useMemo(
+    () => floodModel?.frame(campusProgress) ?? null,
+    [floodModel, campusProgress],
+  );
+
+  const overtoppedGates = floodModel ? floodModel.gates.filter((g) => g.active) : [];
+  const overtoppedCodes = overtoppedGates.map((g) => g.code);
+
+  // คำนวณระดับผิวน้ำจริงตามแบบสำรวจ (ม.) สเกล 1:1
+  const roadBaseM = FRONT_GATE.roadMm / 1000; // 1.021 ม.
+  const outsideElevM = roundedStreetMm > 0 ? roadBaseM + roundedStreetMm / 1000 : null;
+
+  // ระดับน้ำภายในมหาวิทยาลัยจะขึ้นเมื่อน้ำล้นข้ามสันประตูที่เปิดอยู่เท่านั้น (เหมือนผัง 2D)
+  const insideEquilibriumM =
+    typeof flood?.surfaceMm === "number"
+      ? flood.surfaceMm / 1000
+      : overtoppedCodes.length > 0 && outsideElevM !== null
+        ? outsideElevM
+        : null;
+
+  const insideElevM =
+    overtoppedCodes.length > 0 && insideEquilibriumM !== null && campusProgress > 0.005
+      ? LOWEST_CAMPUS_ROAD_M +
+        (insideEquilibriumM - LOWEST_CAMPUS_ROAD_M) * Math.min(1, campusProgress)
+      : null;
+
+  const waterTone =
+    roundedStreetMm >= 500
+      ? "critical"
+      : overtoppedCodes.length > 0 || roundedStreetMm >= 200
+        ? "warning"
+        : "normal";
+
+  // การอ้างอิงหมุดระดับบนโมเดล 3D (สเกลความสูงล็อก 1:1 เสมอ)
+  const [datumZeroY, setDatumZeroY] = useState(readSavedDatumZeroY);
+  const [fineOffsetCm, setFineOffsetCm] = useState(0);
+  const [splitZones, setSplitZones] = useState(true);
+  const [selectedBenchmarkM, setSelectedBenchmarkM] = useState(1.021);
+  const [pickingDatum, setPickingDatum] = useState(false);
+
+  useEffect(() => {
+    const viewer = createModelViewer(mountRef.current, MODEL_3D_URL, {
+      onProgress: setLoadProgress,
+      onLoad: (info) => {
+        setModelScaleInfo(info);
+        setStatus("ready");
+      },
+      onDatumPick: (zeroY) => {
+        setDatumZeroY(zeroY);
+        setPickingDatum(false);
+        try {
+          localStorage.setItem(DATUM_STORAGE_KEY, String(zeroY));
+        } catch {
+          // ข้ามกรณีปิด localStorage
+        }
+      },
+      onError: (err) => {
+        const msg = err?.message || String(err || "");
+        setErrorDetail(
+          msg.includes("Unexpected token '<'")
+            ? `ไม่พบไฟล์โมเดลที่ ${MODEL_3D_URL} (เซิร์ฟเวอร์ส่งหน้า HTML กลับมาแทน)`
+            : msg,
+        );
+        setStatus("error");
+      },
+    });
+    viewerRef.current = viewer;
+    return () => viewer.dispose();
+  }, [attempt]);
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    viewerRef.current?.setFloodState({
+      outsideElevM,
+      insideElevM,
+      tone: waterTone,
+      datumZeroY,
+      offsetMeters: fineOffsetCm / 100,
+      splitZones,
+    });
+  }, [status, outsideElevM, insideElevM, waterTone, datumZeroY, fineOffsetCm, splitZones]);
+
+  const updateSimulation = (patch, shouldAnimate = false) => {
+    if (debug) {
+      debug.setGates({ ...debug.input, ...patch, animate: shouldAnimate });
+    } else {
+      setLocalOverrides((prev) => ({ ...prev, ...patch }));
+    }
+    if (shouldAnimate && (patch.roadMm ?? targetMm) > 0) {
+      setSimProgress(0);
+      setPlaying(true);
+    } else {
+      setPlaying(false);
+      setSimProgress(1);
+    }
+  };
+
+  const togglePickDatum = () => {
+    const next = !pickingDatum;
+    setPickingDatum(next);
+    viewerRef.current?.startPickBenchmark(next ? selectedBenchmarkM : null);
+  };
+
+  const resetDatum = () => {
+    setDatumZeroY(null);
+    setFineOffsetCm(0);
+    setPickingDatum(false);
+    viewerRef.current?.startPickBenchmark(null);
+    try {
+      localStorage.removeItem(DATUM_STORAGE_KEY);
+    } catch {
+      // ข้ามกรณีปิด localStorage
+    }
+  };
+
+  const retry = () => {
+    setStatus("loading");
+    setLoadProgress(null);
+    setErrorDetail("");
+    setPickingDatum(false);
+    setAttempt((n) => n + 1);
+  };
+
+  // สถานการณ์ลัดอ้างอิงค่าระดับจริงในแบบสำรวจ PDF
+  const presets = [
+    { label: "ถนนแห้ง (+1.021 ม.)", mm: 0 },
+    { label: "ปริ่มถนน 15 ซม. (+1.171 ม.)", mm: 150 },
+    { label: "ล้นประตู D · ซอยบางบัว (+1.201 ม.)", mm: 180 },
+    { label: "ล้นประตู A · ทางเข้าหลัก (+1.281 ม.)", mm: 260 },
+    { label: "ล้นประตู B + แตะอาคาร 2 (+1.341 ม.)", mm: 320 },
+    { label: "ล้นประตู C ครบ 4 จุด (+1.571 ม.)", mm: 550, openAll: true },
+    { label: "วิกฤต 80 ซม. (+1.821 ม.)", mm: 800, openAll: true },
+  ];
+
+  return (
+    <section className="model3d">
+      <div className="model3d__header">
+        <div className="model3d__title-row">
+          <h1 className="model3d__title">
+            แบบจำลองน้ำท่วม 3 มิติ (สเกลจริง 1:1)
+          </h1>
+          <span className="model3d__scale-pill">
+            มาตราส่วนความสูงน้ำ 1 : 1 · อ้างอิงถนนพหลโยธิน +1.021 ม.
+          </span>
+        </div>
+        <p className="model3d__subtitle">
+          อ้างอิงค่าระดับจริงจากแบบสำรวจระดับพื้นถนน ก้นบ่อ และพื้นชั้น 1 มหาวิทยาลัยศรีปทุม บางเขน
+        </p>
+      </div>
+
+      <div className="model3d__card">
+        <div className="model3d__toolbar">
+          <div className="model3d__badge" data-tone={roundedStreetMm > 0 ? waterTone : "dry"}>
+            <Waves size={16} aria-hidden="true" />
+            <span>
+              {roundedStreetMm === 0
+                ? "ถนนแห้ง · ระดับอ้างอิง +1.021 ม. (0.0 ซม.)"
+                : overtoppedCodes.length > 0
+                  ? `น้ำล้นเข้าทาง ${overtoppedCodes.join(", ")} · ผิวน้ำใน ม. +${(insideElevM ?? outsideElevM).toFixed(3)} ม.`
+                  : `ท่วมเฉพาะถนนนอกรั้ว +${outsideElevM.toFixed(3)} ม. (+${(roundedStreetMm / 10).toFixed(1)} ซม. · ยังไม่พ้นสันประตู)`}
+            </span>
+          </div>
+
+          <div className="model3d__actions">
+            <button
+              type="button"
+              className="model3d__button"
+              data-active={pickingDatum}
+              onClick={togglePickDatum}
+              disabled={status !== "ready"}
+            >
+              <MapPin size={15} aria-hidden="true" />
+              {pickingDatum
+                ? `คลิกจุดระดับ +${selectedBenchmarkM.toFixed(3)} ม. บนโมเดล…`
+                : "เทียบหมุดระดับจากแปลน"}
+            </button>
+            <button
+              type="button"
+              className="model3d__button"
+              onClick={() => viewerRef.current?.resetView()}
+              disabled={status !== "ready"}
+            >
+              รีเซ็ตมุมมอง
+            </button>
+          </div>
+        </div>
+
+        <div className="model3d__stage">
+          <div ref={mountRef} className="model3d__canvas" />
+
+          {pickingDatum && status === "ready" && (
+            <div className="model3d__pick-banner" role="status">
+              คลิกบนตำแหน่งที่มีระดับ <strong>+{selectedBenchmarkM.toFixed(3)} ม.</strong> ในโมเดล 3 มิติ เพื่อล็อกสเกล 1:1
+            </div>
+          )}
+
+          {status !== "ready" && (
+            <div className="model3d__overlay" role="status" aria-live="polite">
+              {status === "loading" ? (
+                <span>กำลังโหลดโมเดล 3 มิติ…{loadProgress !== null && ` ${loadProgress}%`}</span>
+              ) : (
+                <>
+                  <span>โหลดโมเดลไม่สำเร็จ</span>
+                  {errorDetail && <small className="model3d__error-detail">{errorDetail}</small>}
+                  <button type="button" className="model3d__button" onClick={retry}>
+                    ลองใหม่
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <p className="model3d__hint-bar">
+          <span className="model3d__hint-mouse">
+            ลากเมาส์เพื่อหมุน · เลื่อนลูกกลิ้งเพื่อซูมดูสเกล 1:1 ใกล้ผิวถนน · คลิกขวาค้างแล้วลากเพื่อเลื่อน
+          </span>
+          <span className="model3d__hint-touch">
+            ลากนิ้วเพื่อหมุน · ใช้สองนิ้วเพื่อซูมและเลื่อนดูระดับน้ำจริง 1:1
+          </span>
+        </p>
+      </div>
+
+      {/* แผงควบคุมการจำลองน้ำท่วม (ชุดเดียวกับหน้า Simulation 2D) */}
+      <div className="model3d__sim-panel">
+        <div className="model3d__sim-header">
+          <h2 className="model3d__sim-title">
+            <FlaskConical size={18} aria-hidden="true" />
+            ควบคุมระดับน้ำตามแบบสำรวจ (ซิงก์กับหน้า Simulation)
+          </h2>
+          {direct && (
+            <button
+              type="button"
+              className="model3d__button"
+              onClick={() => updateSimulation({ roadMm: null }, false)}
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              กลับไปใช้ค่าส่วนล้นคลอง{debug ? "จำลอง" : "สถานีจริง"}
+            </button>
+          )}
+        </div>
+
+        <div className="model3d__sim-grid">
+          <div className="model3d__sim-main">
+            <div className="model3d__slider-head">
+              <label htmlFor="m3d-depth-slider">
+                ความลึกน้ำบนถนนพหลโยธิน (เทียบผิวถนน +1.021 ม.)
+              </label>
+              <strong>
+                +{(targetMm / 10).toFixed(1)} ซม. (ระดับ +
+                {((FRONT_GATE.roadMm + targetMm) / 1000).toFixed(3)} ม.)
+              </strong>
+            </div>
+
+            <input
+              id="m3d-depth-slider"
+              className="model3d__slider"
+              type="range"
+              min="0"
+              max={MAX_STREET_MM}
+              step="5"
+              value={targetMm}
+              onChange={(e) => updateSimulation({ roadMm: e.target.valueAsNumber }, false)}
+            />
+
+            <div className="model3d__presets" role="group" aria-label="ค่าระดับสำคัญตามแบบสำรวจ">
+              {presets.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className="model3d__chip"
+                  data-active={targetMm === item.mm}
+                  onClick={() =>
+                    updateSimulation(
+                      item.openAll ? { roadMm: item.mm, excluded: [] } : { roadMm: item.mm },
+                      item.mm > 0,
+                    )
+                  }
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="model3d__playback">
+              <button
+                type="button"
+                className="model3d__button model3d__button--solid"
+                disabled={!activeFlood}
+                onClick={() => {
+                  if (playing) {
+                    setPlaying(false);
+                  } else {
+                    if (simProgress >= 1) setSimProgress(0);
+                    setPlaying(true);
+                  }
+                }}
+              >
+                {playing ? <Pause size={15} /> : <Play size={15} />}
+                {playing ? "หยุดชั่วคราว" : simProgress >= 1 ? "เล่นลำดับน้ำไหลเข้าซ้ำ" : "เล่นต่อ"}
+              </button>
+              <input
+                type="range"
+                className="model3d__slider"
+                aria-label="ลำดับเวลาน้ำไหลเข้ามหาวิทยาลัย"
+                disabled={!activeFlood}
+                min="0"
+                max="1000"
+                value={Math.round((activeFlood ? simProgress : 0) * 1000)}
+                onChange={(e) => {
+                  setPlaying(false);
+                  setSimProgress(e.target.valueAsNumber / 1000);
+                }}
+              />
+              <span className="model3d__playback-status">
+                {!activeFlood ? "แห้ง" : `${Math.round(simProgress * 100)}%`}
+              </span>
+            </div>
+          </div>
+
+          <div className="model3d__sim-side">
+            <dl className="model3d__metrics">
+              <div>
+                <dt>ผิวน้ำถนนนอกรั้ว</dt>
+                <dd>{outsideElevM !== null ? `+${outsideElevM.toFixed(3)} ม.` : "แห้ง (+1.021)"}</dd>
+              </div>
+              <div>
+                <dt>ผิวน้ำในมหาวิทยาลัย</dt>
+                <dd>{insideElevM !== null ? `+${insideElevM.toFixed(3)} ม.` : "ยังไม่ข้ามสันประตู"}</dd>
+              </div>
+              <div>
+                <dt>พื้นที่น้ำท่วม / ปริมาตร</dt>
+                <dd>
+                  {NUMBER_FMT.format(flood?.area ?? 0)} ตร.ม. · {NUMBER_FMT.format(flood?.volume ?? 0)} ลบ.ม.
+                </dd>
+              </div>
+            </dl>
+
+            <fieldset className="model3d__gates">
+              <legend>จุดรับน้ำเข้า A–D ตามค่าระดับสันในแบบสำรวจ</legend>
+              {gates.map((gate) => {
+                const crestElevM = ((FRONT_GATE.roadMm + gate.thresholdMm) / 1000).toFixed(3);
+                const isOvertopped = overtoppedCodes.includes(gate.code);
+                return (
+                  <label
+                    key={gate.code}
+                    className="model3d__gate-item"
+                    data-overtopped={isOvertopped}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={gate.enabled}
+                      onChange={() =>
+                        updateSimulation(
+                          {
+                            excluded: gates
+                              .filter((other) => (other === gate ? gate.enabled : !other.enabled))
+                              .map((item) => item.code),
+                          },
+                          false,
+                        )
+                      }
+                    />
+                    <span>
+                      <strong>{gate.code}</strong> · {gate.name}
+                    </span>
+                    <small>
+                      +{crestElevM} ม. (+{(gate.thresholdMm / 10).toFixed(1)} ซม.)
+                    </small>
+                  </label>
+                );
+              })}
+            </fieldset>
+          </div>
+        </div>
+
+        {/* ตารางตรวจสอบระดับจริงรายอาคารและถนนตามไฟล์แบบสำรวจ PDF */}
+        <details className="model3d__survey-details" open>
+          <summary>
+            <Building2 size={16} aria-hidden="true" />
+            สถานะเทียบแบบแสดงระดับพื้นถนน ก้นบ่อ และพื้นชั้น 1 อาคาร (สเกล 1:1)
+          </summary>
+          <div className="model3d__survey-grid">
+            {SURVEY_CHECKPOINTS.map((pt) => {
+              const depthM = insideElevM !== null ? insideElevM - pt.elevM : -1;
+              const flooded = insideElevM !== null && depthM > 0.001;
+              const relRoadCm = (pt.elevM - roadBaseM) * 100;
+              return (
+                <div
+                  key={pt.id}
+                  className="model3d__survey-card"
+                  data-flooded={flooded}
+                  data-category={pt.category}
+                >
+                  <div className="model3d__survey-top">
+                    <span className="model3d__survey-cat">{pt.category}</span>
+                    <strong>+{pt.elevM.toFixed(3)} ม.</strong>
+                  </div>
+                  <div className="model3d__survey-name">{pt.name}</div>
+                  <div className="model3d__survey-status">
+                    {flooded ? (
+                      <span className="model3d__status-wet">
+                        <TriangleAlert size={13} aria-hidden="true" />
+                        ท่วมลึก +{(depthM * 100).toFixed(1)} ซม.
+                      </span>
+                    ) : (
+                      <span className="model3d__status-dry">
+                        <CheckCircle2 size={13} aria-hidden="true" />
+                        พ้นน้ำ ({relRoadCm >= 0 ? `+${relRoadCm.toFixed(1)}` : relRoadCm.toFixed(1)} ซม. เทียบถนน)
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+
+        <details className="model3d__calibration">
+          <summary>
+            <SlidersHorizontal size={15} aria-hidden="true" />
+            ตั้งค่าหมุดอ้างอิงระดับ (Datum Calibration 1:1)
+          </summary>
+          <div className="model3d__calibration-body">
+            <div className="model3d__cal-row">
+              <label htmlFor="m3d-benchmark-select">
+                เลือกหมุดระดับจากแบบสำรวจก่อนกดปุ่ม &ldquo;เทียบหมุดระดับจากแปลน&rdquo;:
+              </label>
+              <div className="model3d__cal-inline">
+                <select
+                  id="m3d-benchmark-select"
+                  className="model3d__select"
+                  value={selectedBenchmarkM}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setSelectedBenchmarkM(val);
+                    if (pickingDatum) viewerRef.current?.startPickBenchmark(val);
+                  }}
+                >
+                  {SURVEY_BENCHMARKS.map((bm) => (
+                    <option key={bm.label} value={bm.elevM}>
+                      {bm.label}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="model3d__button" onClick={togglePickDatum}>
+                  <MapPin size={14} aria-hidden="true" />
+                  {pickingDatum ? "ยกเลิกการจิ้ม" : "จิ้มจุดนี้บนโมเดล"}
+                </button>
+                <button type="button" className="model3d__button" onClick={resetDatum}>
+                  <RotateCcw size={14} aria-hidden="true" />
+                  ใช้ค่าตรวจจับถนนอัตโนมัติ
+                </button>
+              </div>
+            </div>
+
+            <div className="model3d__cal-row">
+              <label htmlFor="m3d-offset">
+                ชดเชยระดับ Datum ละเอียด ({fineOffsetCm > 0 ? `+${fineOffsetCm}` : fineOffsetCm} ซม.) · สเกลความสูงน้ำล็อกที่ 1:1
+                {modelScaleInfo && ` (โมเดลกว้าง ~${Math.round(modelScaleInfo.spanMeters)} ม.)`}
+              </label>
+              <input
+                id="m3d-offset"
+                className="model3d__slider"
+                type="range"
+                min="-100"
+                max="100"
+                step="1"
+                value={fineOffsetCm}
+                onChange={(e) => setFineOffsetCm(e.target.valueAsNumber)}
+              />
+            </div>
+
+            <label className="model3d__gate-item">
+              <input
+                type="checkbox"
+                checked={splitZones}
+                onChange={(e) => setSplitZones(e.target.checked)}
+              />
+              <span>
+                แยกผิวน้ำถนนภายนอกกับภายในรั้วมหาวิทยาลัย (น้ำเข้าใน ม. เฉพาะเมื่อข้ามสันประตู A–D เหมือนผัง 2D)
+              </span>
+            </label>
+          </div>
+        </details>
+      </div>
+    </section>
+  );
+}
